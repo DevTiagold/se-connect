@@ -29,7 +29,7 @@ test("carrega a página inicial em português brasileiro sem erros críticos", a
   expect(errors).toEqual([]);
 });
 
-test("valida os formulários pelo teclado e mantém a navegação na página inicial", async ({ page }) => {
+test("valida os formulários pelo teclado e mostra o destino inválido no campo", async ({ page }) => {
   await page.goto("/");
 
   const name = page.getByRole("textbox", { name: "Seu nome" });
@@ -48,23 +48,18 @@ test("valida os formulários pelo teclado e mantém a navegação na página ini
   await name.fill("  Maria   da Silva  ");
   await page.keyboard.press("Tab");
   await expect(create).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(name).toHaveValue("Maria da Silva");
-  await expect(page.getByRole("status")).toHaveText(/reuniões ainda estão em desenvolvimento/);
-
   await page.keyboard.press("Tab");
   await expect(invite).toBeFocused();
   await invite.fill("link errado");
   await page.keyboard.press("Enter");
   await expect(invite).toBeFocused();
-  await expect(invite).toHaveAccessibleDescription(/Use um link de convite válido/);
+  await expect(invite).toHaveAccessibleDescription(/Use um link do Se Connect/);
 
   await invite.fill(" ABC-123 ");
   await page.keyboard.press("Tab");
   await expect(join).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(invite).toHaveValue("ABC-123");
-  await expect(page.getByRole("status")).toHaveText(/reuniões ainda estão em desenvolvimento/);
+  await expect(invite).toHaveAccessibleDescription(/identificador válido da sala/);
   await expect(page).toHaveURL("/");
 });
 

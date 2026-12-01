@@ -1,26 +1,71 @@
+"use client";
+
 import { AudioLines, MicOff } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
 import { Header } from "@/components/brand/header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { normalizeName, validateName } from "@/lib/meeting-entry";
+import { requestProof, roomApi, roomRequest } from "@/lib/room-client";
 
-export function InvitePreview() {
+export function InvitePreview({ roomId }: { roomId?: string }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string>();
+  const [feedback, setFeedback] = useState("");
+  const [pending, setPending] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const inFlight = useRef(false);
+  const submission = useRef<{ name: string; proof: string } | null>(null);
+
+  async function join(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!roomId || inFlight.current) return;
+    const normalized = normalizeName(name);
+    const validation = validateName(normalized);
+    setName(normalized);
+    setError(validation);
+    setFeedback("");
+    if (validation) {
+      input.current?.focus();
+      return;
+    }
+    inFlight.current = true;
+    setPending(true);
+    try {
+      if (submission.current?.name !== normalized) submission.current = { name: normalized, proof: requestProof() };
+      await roomRequest(roomApi(roomId), { action: "join", ...submission.current });
+      window.location.reload();
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Não foi possível entrar na reunião.");
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
+  }
+
   return (
     <div className="home-backdrop flex min-h-svh flex-col">
       <Header />
       <main className="mx-auto grid w-full max-w-xl flex-1 items-center px-5 py-10 sm:px-8 sm:py-14">
         <Card className="home-card grid gap-6 p-5 sm:p-8" aria-labelledby="invite-title">
           <div>
-            <Badge>Prévia de desenvolvimento</Badge>
+            {!roomId && <Badge>Prévia de desenvolvimento</Badge>}
             <h1 id="invite-title" className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
               Você foi convidado!
             </h1>
             <p className="mt-2 text-base leading-relaxed text-muted">
-              Nesta prévia, você pode digitar seu nome. A entrada na reunião e os controles de áudio estão indisponíveis.
+              {roomId ? "Informe seu nome para entrar na reunião. Os controles de áudio estão indisponíveis."
+                : "Nesta prévia, você pode digitar seu nome. A entrada na reunião e os controles de áudio estão indisponíveis."}
             </p>
           </div>
-          <Input label="Seu nome" name="name" autoComplete="name" placeholder="Digite seu nome" />
+          <form id="invite-form" noValidate onSubmit={join}>
+            <Input ref={input} label="Seu nome" autoComplete="name" placeholder="Digite seu nome"
+              value={name} error={error} required
+              onChange={(event) => { setName(event.target.value); setError(undefined); setFeedback(""); }}
+            />
+          </form>
           <div className="grid gap-4 rounded-2xl border border-line bg-canvas p-4">
             <div>
               <label htmlFor="preview-microphone" className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -40,7 +85,8 @@ export function InvitePreview() {
               <p className="text-sm text-muted">Indicador indisponível</p>
             </div>
           </div>
-          <Button disabled>Participar agora</Button>
+          <Button type="submit" form="invite-form" disabled={!roomId} loading={pending}>Participar agora</Button>
+          {feedback && <p role="status" className="text-sm font-medium text-danger">{feedback}</p>}
         </Card>
       </main>
     </div>

@@ -5,9 +5,8 @@ import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { normalizeName, validateInvite, validateName } from "@/lib/meeting-entry";
-
-const developmentMessage = "A criação e a entrada em reuniões ainda estão em desenvolvimento.";
+import { invalidInviteMessage, normalizeName, parseInvite, roomPath, validateName } from "@/lib/meeting-entry";
+import { requestProof, roomApi, roomRequest } from "@/lib/room-client";
 
 export function MeetingForm() {
   const [name, setName] = useState("");
@@ -15,17 +14,24 @@ export function MeetingForm() {
   const [nameError, setNameError] = useState<string>();
   const [inviteError, setInviteError] = useState<string>();
   const [message, setMessage] = useState("");
+  const [pending, setPending] = useState<"create" | "join">();
+  const inFlight = useRef(false);
+  const lastSubmission = useRef<{ key: string; proof: string } | null>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const inviteField = useRef<HTMLInputElement>(null);
   const joinButton = useRef<HTMLButtonElement>(null);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (inFlight.current) return;
     const isJoining = (event.nativeEvent as SubmitEvent).submitter === joinButton.current;
     const trimmedName = normalizeName(name);
     const trimmedInvite = invite.trim();
     const nextNameError = validateName(trimmedName);
-    const nextInviteError = isJoining ? validateInvite(trimmedInvite) : undefined;
+    const roomId = isJoining ? parseInvite(trimmedInvite, window.location.origin) : undefined;
+    const nextInviteError = isJoining && !roomId
+      ? (trimmedInvite ? invalidInviteMessage : "Informe o link ou código da reunião.")
+      : undefined;
 
     setName(trimmedName);
     if (isJoining) setInvite(trimmedInvite);
@@ -38,7 +44,24 @@ export function MeetingForm() {
       return;
     }
 
-    setMessage(developmentMessage);
+    inFlight.current = true;
+    setPending(isJoining ? "join" : "create");
+    setMessage("");
+    try {
+      const key = JSON.stringify([trimmedName, roomId]);
+      if (lastSubmission.current?.key !== key) lastSubmission.current = { key, proof: requestProof() };
+      const credentials = { name: trimmedName, proof: lastSubmission.current.proof };
+      const result = await roomRequest<{ roomId: string }>(
+        roomId ? roomApi(roomId) : "/api/rooms",
+        roomId ? { ...credentials, action: "join" } : credentials,
+      );
+      window.location.assign(roomPath(result.roomId));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível acessar a reunião.");
+    } finally {
+      inFlight.current = false;
+      setPending(undefined);
+    }
   }
 
   return (
@@ -60,7 +83,7 @@ export function MeetingForm() {
             setMessage("");
           }}
         />
-        <Button type="submit" className="min-h-12 w-full">
+        <Button type="submit" loading={pending === "create"} disabled={pending === "join"} className="min-h-12 w-full">
           <Plus aria-hidden="true" className="size-5 shrink-0" />
           Criar reunião
         </Button>
@@ -91,12 +114,12 @@ export function MeetingForm() {
             }
           }}
         />
-        <Button ref={joinButton} type="submit" variant="secondary" className="min-h-12 w-full">
+        <Button ref={joinButton} type="submit" variant="secondary" loading={pending === "join"} disabled={pending === "create"} className="min-h-12 w-full">
           Participar de uma reunião
         </Button>
       </form>
       <div role="status">
-        {message && <p className="mt-4 rounded-xl bg-brand-soft px-4 py-3 text-sm font-medium text-brand-hover">{message}</p>}
+        {message && <p className="mt-4 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{message}</p>}
       </div>
     </Card>
   );
