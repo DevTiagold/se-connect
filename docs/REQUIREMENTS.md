@@ -1,0 +1,33 @@
+# Requisitos do Se Connect
+
+Os estados possíveis são **Pendente**, **Em desenvolvimento**, **Implementado** e **Validado**. Um requisito implementado passa a validado após a execução dos critérios de aceitação pertinentes. Os critérios abaixo descrevem metas do produto até que sejam verificados pelos testes da etapa correspondente.
+
+## Requisitos funcionais
+
+| ID | Requisito | Critério de aceitação | Estado |
+| --- | --- | --- | --- |
+| RF-01 | Criar salas de reunião. | O sistema cria uma sala distinta e permite ao navegador acessá-la. | Pendente |
+| RF-02 | Entrar em uma sala somente com o nome. | Um convidado pode entrar sem cadastro ou instalação. | Pendente |
+| RF-03 | Gerar links exclusivos de convite. | Cada link direciona para a sala correta e o servidor valida o acesso. | Pendente |
+| RF-04 | Transmitir áudio em tempo real. | Participantes autorizados na mesma sala conseguem conversar pelo navegador. | Pendente |
+| RF-05 | Ativar e desativar o microfone. | O estado indicado na interface acompanha o envio efetivo de áudio. | Pendente |
+| RF-06 | Selecionar dispositivos de áudio. | O usuário pode selecionar a entrada e, onde o navegador permitir, a saída. A interface informa limitações de suporte. | Pendente |
+| RF-07 | Compartilhar a tela pelo navegador. | Participantes da sala conseguem assistir à tela ou superfície selecionada pelo apresentador. | Pendente |
+| RF-08 | Limitar o compartilhamento a um apresentador por sala. | O servidor impede duas publicações simultâneas, inclusive em pedidos concorrentes. | Pendente |
+| RF-09 | Trocar mensagens em tempo real por sala. | Mensagens chegam aos participantes autorizados da sala correspondente. | Pendente |
+| RF-10 | Visualizar os participantes. | A lista reflete entradas, saídas e retornos de participantes na sala atual. | Pendente |
+| RF-11 | Reconectar após instabilidade. | O cliente tenta reconectar à mesma sala e recupera o estado disponível conforme a autorização do servidor. | Pendente |
+| RF-12 | Apresentar a página inicial temporária. | A rota inicial exibe o nome, o slogan, a descrição e o estado de desenvolvimento em português brasileiro. | Validado |
+
+## Requisitos não funcionais
+
+| ID | Requisito | Critério de aceitação | Estado |
+| --- | --- | --- | --- |
+| RNF-01 | Qualidade de áudio. | Solicitar cancelamento de eco e supressão de ruído onde houver suporte. Avaliar inteligibilidade, latência, interrupções e efeito do processamento em dispositivos e redes representativos. | Pendente |
+| RNF-02 | Qualidade do compartilhamento de tela. | Priorizar legibilidade de texto e estabilidade. Definir metas de resolução, taxa de quadros e latência após medições em redes representativas. | Pendente |
+| RNF-03 | Isolamento completo entre salas. | Testar que participantes de salas diferentes jamais recebem mídia, chat, lista de participantes ou eventos uns dos outros. | Pendente |
+| RNF-04 | Comunicação segura. | Usar HTTPS e transporte de mídia protegido, com tokens de duração limitada e autorização por sala verificada no servidor. Validar em ambiente integrado. | Pendente |
+| RNF-05 | Interface responsiva e acessível. | Verificar layout, navegação por teclado e semântica com viewport e tecnologias assistivas representativas. | Pendente |
+| RNF-06 | Compatibilidade com hospedagem web na Vercel. | Validar implantação, variáveis e conectividade com infraestrutura externa de mídia. | Pendente |
+
+As metas de mídia dependem de navegador, hardware, rede e infraestrutura. A validação da página temporária cobre somente escopo visual e semântico da rota inicial. A transmissão de webcam está fora do escopo da versão inicial.
