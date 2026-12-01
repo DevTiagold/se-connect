@@ -8,9 +8,17 @@
 
 ## Interface inicial
 
-A rota pública renderiza a identidade da marca e o formulário. A validação ocorre no navegador, e nomes e convites permanecem no estado local do formulário.
+A rota pública renderiza a identidade da marca e o formulário. O navegador valida o formato de nomes e convites. As ações são enviadas por JSON para Route Handlers que validam a origem e os dados novamente.
 
 Os componentes de pré-entrada e sala são reutilizados pelas rotas de demonstração. O Next.js reconhece a extensão `.dev.tsx` como página apenas ao iniciar o servidor de desenvolvimento. Os dados fictícios residem na rota de prévia da sala. A comunicação real seguirá a arquitetura proposta abaixo.
+
+## Gerenciamento de salas
+
+O serviço em `src/server/rooms/` resolve sessões e aplica as regras de presença, capacidade e expiração. O adaptador usa Upstash Redis via HTTPS em infraestrutura real. Configuração ausente resulta em erro explícito. O armazenamento em memória pertence aos testes.
+
+Cada sala tem um registro versionado que inclui estado, criador e participantes. Scripts Redis registram atomicamente a criação com sua chave de repetição e aplicam gravações somente sobre a versão lida e dentro da validade da sala. O navegador recebe uma projeção pública com a lista ativa depois de se autenticar por cookie específico da sala.
+
+A integração futura com LiveKit pode resolver a sessão pelo serviço de salas antes de emitir o token de mídia. Status de presença e reconexão deverão ser revistos com os eventos do provedor. Veja [API](API.md) e [ciclo de vida](ROOM_LIFECYCLE.md).
 
 ## Arquitetura proposta
 
@@ -34,5 +42,5 @@ A proposta usa uma reserva com identificador monotônico e expiração. Antes de
 
 - Confirmar que a autorização de publicação e a revogação no LiveKit conseguem impedir publicações com permissões antigas durante a troca de apresentador.
 - Exercitar solicitações simultâneas, desconexões, reconexões, repetição de pedidos e falhas durante a transição. Definir a recuperação com a autoridade de mídia antes de declarar a exclusividade validada.
-- Definir ciclo de vida de salas e convites, política de tokens e transporte de chat.
+- Homologar o armazenamento e a concorrência no Upstash real. Definir a política de tokens de mídia e o transporte de chat.
 - Medir qualidade de áudio e tela, validar isolamento entre salas e confirmar compatibilidade da aplicação web com a Vercel.

@@ -35,8 +35,8 @@ Geist Sans é distribuída pelo pacote `geist` e carregada localmente pelo Next.
 | `Input` | Campo com rótulo visível. Erros são associados ao campo e acompanhados de texto em português brasileiro. |
 | `IconButton` | Controle compacto com nome acessível e área de interação de pelo menos 44 px. |
 | `Card`, `Avatar`, `Badge` | Agrupar conteúdo, exibir iniciais junto ao nome e identificar estados ou prévias. |
-| `MeetingForm` | Validar nome e convite no navegador e comunicar o estágio da funcionalidade. |
-| `InvitePreview`, `MeetingRoom`, `ChatPanel` | Demonstrar pré-entrada, sala e painel visual de chat em desenvolvimento. |
+| `MeetingForm` | Validar nome e convite e solicitar criação ou entrada ao servidor. |
+| `InvitePreview`, `MeetingRoom`, `ChatPanel` | Reutilizar pré-entrada, sala e painel visual de chat nas rotas de reunião e de desenvolvimento. |
 
 Ações habilitadas apresentam mudança visual no hover e contorno no foco por teclado. Use o estado desabilitado nativo quando a ação estiver indisponível e explique o motivo próximo do conjunto de controles. Após um erro, o formulário foca o primeiro campo inválido. O retorno de sucesso na validação local usa uma região de status.
 
@@ -46,5 +46,5 @@ Ações habilitadas apresentam mudança visual no hover e contorno no foco por t
 - Na página inicial, mantenha a ordem de leitura, com título e descrição antes do formulário. A partir de 1024 px, use duas colunas onde houver espaço.
 - Na sala, reserve a área principal para o compartilhamento. A partir de 1024 px, coloque o chat ao lado. Em telas menores, empilhe os painéis e distribua os controles em duas linhas se necessário.
 - Preserve legibilidade, foco visível, alvos de interação e ausência de rolagem horizontal em 320, 375, 768, 1024, 1440 e 1920 px.
-- O nome é normalizado e limitado a 60 caracteres. O convite aceita código de 6 a 64 caracteres com letras, números e hífens separadores, ou URL HTTP(S) com caminho ou parâmetros. A validação é sintática e local.
-- Identifique as prévias e mantenha os controles de mídia, convite e envio desabilitados até as respectivas integrações.
+- O nome é normalizado e limitado a 60 caracteres. O convite aceita um identificador hexadecimal de 32 caracteres ou um link `/sala/[roomId]` da mesma origem da página. O servidor valida os dados e a disponibilidade da sala.
+- Identifique os dados fictícios nas prévias. Na sala real, indique criador e próprio usuário. Mantenha mídia e envio desabilitados, ofereça cópia manual do convite e confirme o encerramento antes de enviar a ação.

@@ -2,6 +2,13 @@
 
 ## Não lançado
 
+### Etapa 03 — Salas e convites
+
+- Criação e entrada de participantes com persistência Redis, convites em `/sala/[roomId]` e sessões por sala.
+- Lista de participantes com presença periódica, convites copiáveis, saída individual e encerramento pelo criador.
+- Limites de vagas e requisições, expiração de salas, operações concorrentes protegidas e erros em português.
+- Testes em memória, E2E com fixture de transporte, integração Redis optativa e documentação de API e ciclo de vida.
+
 ### Etapa 02 — Identidade visual e interface inicial
 
 - Identidade Se Connect com marca e favicon SVG, tokens de cores, tipografia Geist e ícones Lucide.

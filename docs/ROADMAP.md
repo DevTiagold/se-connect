@@ -3,8 +3,8 @@
 | Etapa | Escopo | Estado |
 | --- | --- | --- |
 | 01 | Fundação do projeto | Integrada à main |
-| 02 | Identidade visual e interface inicial | Aguardando revisão humana |
-| 03 | Gerenciamento de salas | Pendente |
+| 02 | Identidade visual e interface inicial | Integrada à main |
+| 03 | Gerenciamento de salas | Implementado, revisão e homologação com Redis pendentes |
 | 04 | Integração LiveKit | Pendente |
 | 05 | Comunicação por áudio | Pendente |
 | 06 | Compartilhamento de tela | Pendente |
