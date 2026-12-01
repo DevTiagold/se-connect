@@ -13,7 +13,7 @@ A Etapa 01 entrega uma página inicial temporária em português brasileiro e a 
 
 ## Pré-requisitos e execução local
 
-Use Git, Node.js 24 LTS e npm 11. A versão exata do npm usada na fundação está no campo `packageManager` de `package.json`.
+Use Git, Node.js 24 LTS a partir da versão 24.15.0 e npm 11. O CI lê o intervalo de versões do Node.js em `engines.node` no `package.json`. O campo `packageManager` registra a versão do npm usada na fundação.
 
 ```sh
 npm ci

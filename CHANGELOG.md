@@ -9,3 +9,4 @@
 - Workflow de validação no GitHub Actions para Pull Requests e pushes destinados à `main`.
 - Documentação dos requisitos, da arquitetura planejada, do roteiro e das instruções de desenvolvimento.
 - Aviso de direitos reservados para o Se Connect e identificação do pacote como proprietário.
+- Requisito mínimo de Node.js 24.15.0, compartilhado entre a instalação local e o CI.

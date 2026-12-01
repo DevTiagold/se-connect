@@ -2,7 +2,7 @@
 
 | Etapa | Escopo | Estado |
 | --- | --- | --- |
-| 01 | Fundação do projeto | Aguardando revisão humana |
+| 01 | Fundação do projeto | Validação local aprovada, integração pendente |
 | 02 | Identidade visual e interface inicial | Pendente |
 | 03 | Gerenciamento de salas | Pendente |
 | 04 | Integração LiveKit | Pendente |
