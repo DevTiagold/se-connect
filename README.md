@@ -48,3 +48,7 @@ tests/e2e/          Testes de navegador sobre o build de produção
 ```
 
 Componentes compartilhados, bibliotecas internas e arquivos públicos terão diretórios próprios quando surgirem os primeiros usos. Consulte as [instruções do repositório](AGENTS.md), os [requisitos](docs/REQUIREMENTS.md), a [arquitetura](docs/ARCHITECTURE.md) e o [histórico de mudanças](CHANGELOG.md).
+
+## Direitos autorais
+
+O Se Connect é um projeto proprietário de tiagocarvalho, com todos os direitos reservados. Consulte o [aviso de direitos autorais](LICENSE).

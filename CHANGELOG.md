@@ -8,3 +8,4 @@
 - Scripts de verificação com ESLint e TypeScript, testes unitários com Vitest e testes de navegador com Playwright.
 - Workflow de validação no GitHub Actions para Pull Requests e pushes destinados à `main`.
 - Documentação dos requisitos, da arquitetura planejada, do roteiro e das instruções de desenvolvimento.
+- Aviso de direitos reservados para o Se Connect e identificação do pacote como proprietário.
