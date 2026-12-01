@@ -2,11 +2,12 @@
 
 O Se Connect é um projeto independente para realizar reuniões em tempo real pelo navegador, sem exigir instalação de aplicativos ou criação de contas. O produto prevê convites por link, áudio, compartilhamento de tela e chat, com isolamento por sala.
 
-A Etapa 01 entrega uma página inicial temporária em português brasileiro e a infraestrutura de desenvolvimento e validação. As funcionalidades de reunião estão previstas no [roteiro](docs/ROADMAP.md).
+A Etapa 02 entrega a identidade visual, uma página inicial com validação local em português brasileiro e prévias de pré-entrada e sala. A criação de salas, a entrada em reuniões e a comunicação em tempo real estão previstas no [roteiro](docs/ROADMAP.md).
 
 ## Stack
 
 - Next.js com App Router, React, TypeScript em modo estrito e Tailwind CSS.
+- Geist para tipografia local e Lucide React para ícones. Consulte o [sistema de design](docs/DESIGN_SYSTEM.md).
 - npm para gerenciar dependências e ESLint para verificar o código.
 - Vitest e React Testing Library para testes unitários e Playwright com Chromium para testes de navegador.
 - GitHub Actions para a integração contínua.
@@ -22,6 +23,10 @@ npm run dev
 
 Acesse [http://localhost:3000](http://localhost:3000). Para executar em modo de produção, rode `npm run build` seguido de `npm run start`.
 
+### Prévias de desenvolvimento
+
+Com `npm run dev`, acesse [/preview/pre-entry](http://localhost:3000/preview/pre-entry) para ver a pré-entrada e [/preview/meeting](http://localhost:3000/preview/meeting) para ver a sala. Os controles futuros aparecem desabilitados e a sala identifica os participantes fictícios. O painel de chat abre e fecha localmente. As duas rotas são excluídas do build de produção.
+
 ## Validação
 
 | Comando | Verificação |
@@ -33,21 +38,25 @@ Acesse [http://localhost:3000](http://localhost:3000). Para executar em modo de 
 | `npm run build` | Gera o build de produção. |
 | `npx playwright install chromium` | Instala o Chromium necessário aos testes de navegador. |
 | `npm run test:e2e` | Testa o build de produção com um servidor próprio na porta 3100. |
+| `npm run test:visual` | Verifica os layouts em seis larguras e salva capturas locais em `artifacts/visual/`, usando um servidor de desenvolvimento na porta 3101. |
 | `npm audit` | Consulta a auditoria de dependências do npm. |
 
-Rode `npm run build` e instale o Chromium antes da primeira execução dos testes de navegador. Em Linux, use `npx playwright install --with-deps chromium` quando for necessário instalar as bibliotecas do sistema. Se o PowerShell bloquear o script `npm.ps1`, use `npm.cmd` e `npx.cmd` nos comandos correspondentes.
+Instale o Chromium antes de executar os testes de navegador. Rode `npm run build` antes de `npm run test:e2e`. Em Linux, use `npx playwright install --with-deps chromium` quando for necessário instalar as bibliotecas do sistema. Se o PowerShell bloquear o script `npm.ps1`, use `npm.cmd` e `npx.cmd` nos comandos correspondentes.
 
 ## Estrutura
 
 ```text
 .github/workflows/  Integração contínua
-docs/               Requisitos, arquitetura e roteiro
-src/app/            Layout, estilos globais e página inicial
-tests/unit/         Testes de componentes e configuração da React Testing Library
+docs/               Requisitos, arquitetura, roteiro e sistema de design
+src/app/            Layout, tokens, favicon, página inicial e rotas de prévia
+src/components/     Marca, controles de interface, formulário e telas de reunião
+src/lib/            Validação local de nomes e convites
+tests/unit/         Testes de componentes com React Testing Library
 tests/e2e/          Testes de navegador sobre o build de produção
+tests/visual/       Testes responsivos e capturas em desenvolvimento
 ```
 
-Componentes compartilhados, bibliotecas internas e arquivos públicos terão diretórios próprios quando surgirem os primeiros usos. Consulte as [instruções do repositório](AGENTS.md), os [requisitos](docs/REQUIREMENTS.md), a [arquitetura](docs/ARCHITECTURE.md) e o [histórico de mudanças](CHANGELOG.md).
+Consulte as [instruções do repositório](AGENTS.md), os [requisitos](docs/REQUIREMENTS.md), a [arquitetura](docs/ARCHITECTURE.md) e o [histórico de mudanças](CHANGELOG.md).
 
 ## Direitos autorais
 

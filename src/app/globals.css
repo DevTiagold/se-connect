@@ -1,1 +1,101 @@
 @import "tailwindcss";
+
+:root {
+  --se-blue: #2563eb;
+  --se-blue-hover: #1d4ed8;
+  --se-blue-light: #eff6ff;
+  --se-navy: #0f172a;
+  --se-canvas: #f8fafc;
+  --se-white: #ffffff;
+  --se-slate: #64748b;
+  --se-line: #e2e8f0;
+  --se-control: #8191a8;
+  --se-disabled: #475569;
+  --se-green: #22c55e;
+  --se-amber: #f59e0b;
+  --se-red: #dc2626;
+  --se-red-light: #fef2f2;
+  --se-panel: #1e293b;
+  --se-panel-line: #334155;
+  --se-dark-muted: #cbd5e1;
+  --se-dark-focus: #93c5fd;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), Arial, sans-serif;
+  --color-brand: var(--se-blue);
+  --color-brand-hover: var(--se-blue-hover);
+  --color-brand-soft: var(--se-blue-light);
+  --color-ink: var(--se-navy);
+  --color-canvas: var(--se-canvas);
+  --color-surface: var(--se-white);
+  --color-muted: var(--se-slate);
+  --color-line: var(--se-line);
+  --color-control-line: var(--se-control);
+  --color-success: var(--se-green);
+  --color-warning: var(--se-amber);
+  --color-danger: var(--se-red);
+  --color-danger-soft: var(--se-red-light);
+  --color-room-panel: var(--se-panel);
+  --color-room-line: var(--se-panel-line);
+  --color-room-muted: var(--se-dark-muted);
+}
+
+@layer base {
+  body {
+    --se-focus: var(--se-blue-hover);
+    --se-control-text: var(--se-navy);
+    --se-control-fill: var(--se-white);
+    --se-control-line: var(--se-control);
+    --se-control-hover: var(--se-blue-light);
+    --se-disabled-text: var(--se-disabled);
+    --se-disabled-fill: var(--se-canvas);
+    --se-disabled-line: var(--se-line);
+  }
+
+  .room-theme {
+    color-scheme: dark;
+    --se-focus: var(--se-dark-focus);
+    --se-control-text: var(--se-white);
+    --se-control-fill: var(--se-panel);
+    --se-control-line: var(--se-slate);
+    --se-control-hover: var(--se-panel-line);
+    --se-disabled-text: var(--se-control);
+    --se-disabled-fill: var(--se-navy);
+    --se-disabled-line: var(--se-panel-line);
+  }
+}
+
+@layer components {
+  .focus-ring:focus-visible {
+    outline: 2px solid var(--se-focus);
+    outline-offset: 3px;
+  }
+
+  .home-backdrop {
+    background:
+      radial-gradient(ellipse at 81% 11%, var(--se-blue-light), transparent 55%),
+      linear-gradient(var(--se-white), var(--se-canvas));
+  }
+
+  .home-title {
+    font-size: clamp(2.25rem, 5vw + 0.5rem, 4.85rem);
+    line-height: 1.02;
+    letter-spacing: -0.065em;
+  }
+
+  .home-card {
+    box-shadow: 0 24px 60px -35px color-mix(in srgb, var(--se-navy) 35%, transparent);
+  }
+
+  @media (min-width: 64rem) {
+    .room-grid[data-chat-open="true"] {
+      grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem);
+    }
+
+    .room-grid[data-chat-open="true"] .room-chat {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+  }
+}

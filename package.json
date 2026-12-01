@@ -16,9 +16,12 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:visual": "playwright test --config playwright.visual.config.ts"
   },
   "dependencies": {
+    "geist": "1.9.2",
+    "lucide-react": "1.85.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"

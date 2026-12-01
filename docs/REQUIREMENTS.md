@@ -17,7 +17,9 @@ Os estados possíveis são **Pendente**, **Em desenvolvimento**, **Implementado*
 | RF-09 | Trocar mensagens em tempo real por sala. | Mensagens chegam aos participantes autorizados da sala correspondente. | Pendente |
 | RF-10 | Visualizar os participantes. | A lista reflete entradas, saídas e retornos de participantes na sala atual. | Pendente |
 | RF-11 | Reconectar após instabilidade. | O cliente tenta reconectar à mesma sala e recupera o estado disponível conforme a autorização do servidor. | Pendente |
-| RF-12 | Apresentar a página inicial temporária. | A rota inicial exibe o nome, o slogan, a descrição e o estado de desenvolvimento em português brasileiro. | Validado |
+| RF-12 | Apresentar a página inicial do Se Connect. | A rota inicial exibe a marca, o slogan, o título principal e as propostas do produto em português brasileiro. Os campos validam nome e convite localmente e apresentam o estado de desenvolvimento ao concluir. | Validado |
+| RF-13 | Exibir a prévia de pré-entrada. | Em desenvolvimento, a tela exibe o campo de nome, a seleção de microfone indisponível, a área estática de nível de áudio e o botão de entrada desabilitado. | Validado |
+| RF-14 | Exibir a prévia visual da sala. | Em desenvolvimento, a tela apresenta o estado vazio do compartilhamento, a área de participantes identificados como fictícios quando presentes, controles futuros desabilitados e um painel de chat que pode ser aberto e fechado localmente. | Validado |
 
 ## Requisitos não funcionais
 
@@ -29,5 +31,6 @@ Os estados possíveis são **Pendente**, **Em desenvolvimento**, **Implementado*
 | RNF-04 | Comunicação segura. | Usar HTTPS e transporte de mídia protegido, com tokens de duração limitada e autorização por sala verificada no servidor. Validar em ambiente integrado. | Pendente |
 | RNF-05 | Interface responsiva e acessível. | Verificar layout, navegação por teclado e semântica com viewport e tecnologias assistivas representativas. | Pendente |
 | RNF-06 | Compatibilidade com hospedagem web na Vercel. | Validar implantação, variáveis e conectividade com infraestrutura externa de mídia. | Pendente |
+| RNF-07 | Verificar acessibilidade, responsividade e isolamento das prévias nesta etapa. | Exercitar teclado e semântica na página inicial, verificar as três telas entre 320 e 1920 px e confirmar que as prévias retornam 404 no build de produção. | Validado |
 
-As metas de mídia dependem de navegador, hardware, rede e infraestrutura. A validação da página temporária cobre somente escopo visual e semântico da rota inicial. A transmissão de webcam está fora do escopo da versão inicial.
+As metas de mídia dependem de navegador, hardware, rede e infraestrutura. Os critérios de interface desta etapa cobrem o formulário local e as telas de prévia. A transmissão de webcam está fora do escopo da versão inicial.
