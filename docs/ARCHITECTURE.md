@@ -6,6 +6,12 @@
 - TypeScript em modo estrito, ESLint, testes unitários e testes de navegador compõem a validação. O pipeline do GitHub Actions roda com dependências fixadas pelo lockfile.
 - A fundação consiste em uma página estática de apresentação. A infraestrutura de comunicação será adicionada nas etapas de integração.
 
+## Interface inicial
+
+A rota pública renderiza a identidade da marca e o formulário. A validação ocorre no navegador, e nomes e convites permanecem no estado local do formulário.
+
+Os componentes de pré-entrada e sala são reutilizados pelas rotas de demonstração. O Next.js reconhece a extensão `.dev.tsx` como página apenas ao iniciar o servidor de desenvolvimento. Os dados fictícios residem na rota de prévia da sala. A comunicação real seguirá a arquitetura proposta abaixo.
+
 ## Arquitetura proposta
 
 | Componente | Responsabilidade |
