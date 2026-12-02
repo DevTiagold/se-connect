@@ -2,6 +2,14 @@
 
 ## Não lançado
 
+### Etapa 03.1 — LiveKit self-hosted
+
+- ADR da topologia de nó único e Docker Compose local com LiveKit Server, sinalização e transporte WebRTC.
+- Administração de salas e emissão de JWT vinculada a sessões assinadas de teste, com integração dos SDKs oficiais.
+- Prova de conceito de desenvolvimento e suíte de navegadores reais para transporte de dados, isolamento, desconexão e tentativa de reutilização de token.
+- Retirada do Upstash, dos scripts Lua e da presença por polling. Os fluxos públicos de reuniões ficam temporariamente indisponíveis durante a migração.
+- Documentação de configuração, implantação futura e riscos de encerramento e compartilhamento exclusivo.
+
 ### Etapa 03 — Salas e convites
 
 - Criação e entrada de participantes com persistência Redis, convites em `/sala/[roomId]` e sessões por sala.

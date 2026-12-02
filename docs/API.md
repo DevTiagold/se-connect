@@ -1,29 +1,19 @@
 # API de salas
 
-| Método e rota | Corpo JSON | Resultado |
+## Interface pública durante a transição
+
+| Método e rota | Entrada | Resultado para uma requisição válida |
 | --- | --- | --- |
-| `POST /api/rooms` | `{ "name": "...", "proof": "..." }` | 201, `{ "roomId": "..." }`, com cookie do criador |
-| `POST /sala/[roomId]/api` | `{ "action": "join", "name": "...", "proof": "..." }` | 201 com cookie para nova admissão, ou 200 ao reutilizar uma sessão existente |
-| `GET /sala/[roomId]/api` | — | 200 com `roomId`, `selfId`, `isCreator` e a lista de participantes ativos |
-| `POST /sala/[roomId]/api` | `{ "action": "heartbeat" }` | 200 com o mesmo formato da consulta |
-| `POST /sala/[roomId]/api` | `{ "action": "leave" }` | 200, `{ "ok": true }`, com revogação da sessão |
-| `POST /sala/[roomId]/api` | `{ "action": "close" }` | 200, `{ "ok": true }`, autorizado somente para o criador |
+| `POST /api/rooms` | `{ "name": "...", "proof": "..." }` | 503 `meeting_unavailable` |
+| `GET /sala/[roomId]/api` | Identificador da sala | 503 `meeting_unavailable` |
+| `POST /sala/[roomId]/api` | `{ "action": "join", "name": "...", "proof": "..." }` ou `{ "action": "heartbeat" }`, `leave`, `close` | 503 `meeting_unavailable` |
 
-O campo `proof` é uma sequência aleatória de 32 bytes em hexadecimal, gerada no navegador e reutilizada somente ao repetir a mesma solicitação. A sessão usa outro segredo emitido pelo servidor. Respostas JSON de sucesso carregam somente IDs e dados necessários à interface. As respostas de sala usam `Cache-Control: private, no-store`.
+Os caminhos e esquemas públicos foram mantidos. O serviço da Etapa 03 foi substituído. A página de um convite bem formado mostra o aviso de transição. As respostas 503 jamais fornecem um ID novo, participantes ou cookies.
 
-O POST exige `Origin` igual à origem da aplicação e `Content-Type: application/json`. O servidor também recusa `Sec-Fetch-Site` quando informado com valor diferente de `same-origin`. O corpo tem limite de 4 KiB. O nome admite até 60 caracteres após normalização. O ID da sala tem 32 caracteres hexadecimais minúsculos.
+Os POSTs exigem JSON de até 4 KiB e `Origin` igual à origem da aplicação. Quando presente, `Sec-Fetch-Site` precisa indicar `same-origin`. Nomes são normalizados e limitados a 60 caracteres. `roomId` tem 32 caracteres hexadecimais minúsculos. `proof` tem 64 caracteres hexadecimais e pertence ao contrato histórico de retentativa do formulário. Entradas inválidas retornam 400 e origens recusadas retornam 403.
 
-Na hospedagem, o proxy precisa encaminhar o host público e o esquema correto ao Next.js para a verificação de origem.
+## Prova de conceito exclusiva de desenvolvimento
 
-| HTTP | Exemplos de `error` |
-| --- | --- |
-| 400 | `invalid_invite`, `invalid_name`, `invalid_request` |
-| 401 | `unauthorized` |
-| 403 | `forbidden` |
-| 404 | `room_not_found` |
-| 409 | `room_full`, `request_conflict` |
-| 410 | `room_expired`, `room_closed` |
-| 429 | `rate_limited` |
-| 503 | `not_configured`, `storage_unavailable` |
+`POST /preview/livekit/api` aceita apenas `{ "roomId": "..." }`, com cookie HttpOnly assinado por um processo confiável. A identidade, o nome, a sala e as permissões são determinados no servidor. A resposta 200 contém apenas `{ "token": "...", "url": "..." }`. Uma sessão ausente, expirada ou de outra sala recebe 401. Uma sala ausente recebe 404 após autorização. Falhas de configuração ou comunicação retornam 503 com mensagem genérica. As respostas usam `Cache-Control: private, no-store` e `Referrer-Policy: no-referrer`.
 
-Erros retornam `{ "error": "...", "message": "..." }`. A página de convite apresenta mensagens de disponibilidade antes de pedir o nome.
+A criação, a consulta e a exclusão administrativa acontecem no processo Node autorizado da suíte e não têm endpoint público. Em produção, a rota da prova de conceito retorna 404.

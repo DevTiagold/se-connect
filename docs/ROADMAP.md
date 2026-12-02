@@ -4,15 +4,16 @@
 | --- | --- | --- |
 | 01 | Fundação do projeto | Integrada à main |
 | 02 | Identidade visual e interface inicial | Integrada à main |
-| 03 | Gerenciamento de salas | Implementado, revisão e homologação com Redis pendentes |
-| 04 | Integração LiveKit | Pendente |
-| 05 | Comunicação por áudio | Pendente |
-| 06 | Compartilhamento de tela | Pendente |
-| 07 | Controle de compartilhamento exclusivo | Pendente |
-| 08 | Chat em tempo real | Pendente |
-| 09 | Experiência do usuário | Pendente |
+| 03 | Gerenciamento de salas com Upstash | Implementação histórica, substituída na branch de desenvolvimento |
+| 03.1 | LiveKit self-hosted, infraestrutura local e prova de conceito | Implementação em revisão e homologação |
+| 04 | Integração pública de salas, convites, sessões, presença e encerramento seguro | Pendente |
+| 05 | Áudio, microfone, seleção de dispositivos e identificação de quem está falando | Pendente |
+| 06 | Compartilhamento de tela em alta resolução e tela cheia | Pendente |
+| 07 | Controle exclusivo de compartilhamento aplicado no servidor | Pendente |
+| 08 | Chat temporário em tempo real | Pendente |
+| 09 | Experiência do usuário e reconexão | Pendente |
 | 10 | Segurança e desempenho | Pendente |
-| 11 | Deploy na Vercel | Pendente |
+| 11 | Hospedagem própria em VPS com Docker | Pendente |
 | 12 | Homologação em ambiente real | Pendente |
 
-Cada etapa deve passar por revisão humana antes do início da seguinte.
+Cada etapa passa por revisão humana antes do início da seguinte.
