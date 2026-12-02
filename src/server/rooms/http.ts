@@ -1,9 +1,9 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { isRoomId, normalizeName, roomPath, validateName } from "../../lib/meeting-entry";
+import { isRoomId, normalizeName, validateName } from "../../lib/meeting-entry";
 import { roomErrors } from "../../lib/room-contract";
-import { RoomError } from "./service";
+import { RoomError } from "./errors";
 
 const proofSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const credentialsSchema = z.object({ name: z.string().max(512).transform(normalizeName), proof: proofSchema });
@@ -14,21 +14,9 @@ const actionSchema = z.discriminatedUnion("action", [
 
 export const privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 
-export function cookieName(id: string) {
-  return "seconnect_room_" + id;
-}
-
 export function roomIdOrThrow(id: string) {
   if (!isRoomId(id)) throw new RoomError("invalid_invite");
   return id;
-}
-
-export function setRoomCookie(response: NextResponse, id: string, token: string, expiresAt: number) {
-  response.cookies.set({
-    name: cookieName(id), value: token, path: roomPath(id), httpOnly: true,
-    sameSite: "lax", secure: process.env.NODE_ENV === "production",
-    expires: new Date(expiresAt),
-  });
 }
 
 export function json(data: unknown, status?: number) {
@@ -41,7 +29,7 @@ export function errorResponse(error: unknown) {
   return json({ error: code, message }, status);
 }
 
-async function readJson(request: NextRequest) {
+export async function readJson(request: NextRequest) {
   // Next may substitute its bind hostname in nextUrl. The HTTP host identifies
   // the public origin, while Next supplies the scheme from the deployment ingress.
   const site = request.headers.get("sec-fetch-site");

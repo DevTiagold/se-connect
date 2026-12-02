@@ -1,13 +1,3 @@
-export const roomLimits = {
-  participants: 10,
-  idleMs: 30 * 60_000,
-  maxAgeMs: 24 * 60 * 60_000,
-  tombstoneMs: 60 * 60_000,
-  presenceMs: 60_000,
-  pollMs: 5_000,
-  heartbeatMs: 15_000,
-} as const;
-
 export type RoomView = {
   roomId: string;
   selfId: string;
@@ -27,7 +17,8 @@ export const roomErrors = {
   room_expired: [410, "Esta sala expirou."],
   room_closed: [410, "Esta reunião foi encerrada."],
   rate_limited: [429, "Muitas solicitações. Aguarde um pouco e tente novamente."],
-  not_configured: [503, "Serviço de salas indisponível. Configure o Redis no servidor."],
+  not_configured: [503, "O serviço de comunicação está sem configuração válida."],
+  meeting_unavailable: [503, "As reuniões estão temporariamente indisponíveis durante a migração para o LiveKit."],
   storage_unavailable: [503, "O serviço de salas está temporariamente indisponível. Tente novamente."],
 } as const;
 

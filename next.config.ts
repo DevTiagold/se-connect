@@ -5,7 +5,7 @@ export default function configure(phase: string): NextConfig {
   if (phase === PHASE_DEVELOPMENT_SERVER) {
     return {
       agentRules: false,
-      pageExtensions: ["dev.tsx", "tsx", "ts", "jsx", "js"],
+      pageExtensions: ["dev.tsx", "dev.ts", "tsx", "ts", "jsx", "js"],
       devIndicators: false,
     };
   }

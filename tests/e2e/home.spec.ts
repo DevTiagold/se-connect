@@ -82,8 +82,12 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
 }
 
 test("não disponibiliza as rotas de preview no build de produção", async ({ page }) => {
-  for (const route of ["/preview/pre-entry", "/preview/meeting"]) {
+  for (const route of ["/preview/pre-entry", "/preview/meeting", "/preview/livekit"]) {
     const response = await page.goto(route);
     expect(response?.status(), route).toBe(404);
   }
+});
+
+test("exclui a emissão de tokens do build de produção", async ({ request }) => {
+  expect((await request.post("/preview/livekit/api", { data: {} })).status()).toBe(404);
 });

@@ -1,0 +1,37 @@
+import "server-only";
+import { isRoomId } from "../../lib/meeting-entry";
+import { RoomError } from "../rooms/errors";
+import { createRoomId } from "../rooms/identity";
+import { liveKitAdmin } from "./admin";
+import type { LiveKitConfig } from "./config";
+
+function validateRoomId(id: string) {
+  if (!isRoomId(id)) throw new RoomError("invalid_invite");
+  return id;
+}
+
+async function callLiveKit<T>(operation: () => Promise<T>) {
+  try {
+    return await operation();
+  } catch {
+    throw new RoomError("storage_unavailable");
+  }
+}
+
+export function liveKitRooms(config: LiveKitConfig) {
+  const admin = liveKitAdmin(config);
+  return {
+    create: () => callLiveKit(() => admin.createRoom({
+      name: createRoomId(), maxParticipants: config.capacity, emptyTimeout: 300, departureTimeout: 20,
+    })),
+    async find(id: string) {
+      const room = validateRoomId(id);
+      const [result] = await callLiveKit(() => admin.listRooms([room]));
+      return result ?? null;
+    },
+    remove(id: string) {
+      const room = validateRoomId(id);
+      return callLiveKit(() => admin.deleteRoom(room));
+    },
+  };
+}
