@@ -3,15 +3,15 @@ name: se-connect
 services:
   livekit:
     image: livekit/livekit-server:v1.13.11
-    command: ["--config", "/etc/livekit/local.yaml"]
+    command: ["--config", "/etc/livekit/local.yaml", "--node-ip", "${SE_CONNECT_LIVEKIT_ICE_IP:?Configure o IPv4 de mídia do host}"]
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?Configure LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?Configure LIVEKIT_API_SECRET}"
     volumes:
       - ./infra/livekit.local.yaml:/etc/livekit/local.yaml:ro
     ports:
       - "127.0.0.1:7880:7880/tcp"
-      - "127.0.0.1:7881:7881/tcp"
-      - "127.0.0.1:7882:7882/udp"
+      - "${SE_CONNECT_LIVEKIT_ICE_IP:?Configure o IPv4 de mídia do host}:7881:7881/tcp"
+      - "${SE_CONNECT_LIVEKIT_ICE_IP:?Configure o IPv4 de mídia do host}:7882:7882/udp"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7880/"]
