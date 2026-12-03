@@ -38,7 +38,7 @@ npm.cmd run test:visual
 npm.cmd audit
 ```
 
-- `test:integration` usa Next.js em 3102, LiveKit real em 7880 e Chromium com um sinal de teste para áudio. O Chromium completo em modo headless fornece captura no teste de voz.
+- `test:integration` usa Next.js em 3102, LiveKit real em 7880 e Chromium com fontes sintéticas de teste para áudio e tela. O Chromium completo em modo headless fornece a captura no teste de voz.
 - `test:e2e` usa o build de produção em 3100. O cenário de indisponibilidade aponta para um serviço local sem a API LiveKit.
 - `test:visual` usa Next.js em 3101 e salva capturas em `artifacts/visual/`. A integração também salva capturas dos controles de áudio em salas reais com dispositivos sintéticos de teste.
 - `test:coverage` gera o relatório em `coverage/index.html`. Os testes unitários isolam dispositivos e chamadas administrativas.

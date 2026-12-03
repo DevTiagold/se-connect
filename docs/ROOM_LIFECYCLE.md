@@ -39,7 +39,9 @@ A revogação da sessão da aplicação impede novas emissões para aquela sess�
 
 ## Compartilhamento exclusivo
 
-O LiveKit aceita `canPublish` e `canPublishSources`. A política futura deve emitir tokens padrão que permitam apenas as origens necessárias, por exemplo `microphone`, e manter `screen_share` e `screen_share_audio` fora dos tokens de entrada. Conceder a origem de tela em tempo de execução via `UpdateParticipant` somente ao titular da reserva. Uma lista de origens vazia deve ser validada contra a semântica do servidor. Usar `canPublish: false` quando nenhuma publicação for permitida.
+Na Etapa 06, a credencial de desenvolvimento local permite a fonte `screen_share` e a aplicação escolhe deterministicamente uma apresentação para exibir quando há concorrência. A captura exige interação no seletor nativo. Ao parar, sair, atualizar, encerrar a sala, desconectar ou iniciar uma reconexão completa, o cliente libera a captura local. Uma nova apresentação exige novo clique. Consulte o [guia de tela](SCREEN_SHARING.md).
+
+O LiveKit aceita `canPublish` e `canPublishSources`. Para exclusividade futura, a política deve emitir tokens padrão que permitam apenas as origens necessárias, por exemplo `microphone`, e manter `screen_share` e `screen_share_audio` fora dos tokens de entrada. Conceder a origem de tela em tempo de execução via `UpdateParticipant` somente ao titular da reserva. Uma lista de origens vazia deve ser validada contra a semântica do servidor. Usar `canPublish: false` quando nenhuma publicação for permitida.
 
 Serializar concessões e revogações por sala em um coordenador de processo único, com uma geração por concessão. Reconciliar eventos de publicação, remoção e desconexão com o estado administrativo. Antes de conceder ao próximo titular, confirmar que o anterior perdeu a permissão e que suas tracks de tela saíram. Em caso de timeout, falha parcial ou estado incerto, manter novas concessões bloqueadas. O estado da interface é apenas um reflexo dessa autorização do servidor.
 
