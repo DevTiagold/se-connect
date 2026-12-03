@@ -1,66 +1,8 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { liveKitAdmin } from "../../src/server/livekit/admin";
 import { readLiveKitConfig } from "../../src/server/livekit/config";
 import { liveKitRooms } from "../../src/server/livekit/rooms";
-
-const test = base.extend<{ meetingPages: { newPage: () => Promise<Page>; rooms: Set<string> } }>({
-  meetingPages: async ({ browser, baseURL }, provide) => {
-    const rooms = new Set<string>();
-    const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = [];
-    try {
-      await provide({
-        rooms,
-        async newPage() {
-          const context = await browser.newContext({ baseURL });
-          contexts.push(context);
-          return context.newPage();
-        },
-      });
-    } finally {
-      await Promise.all(contexts.map((context) => context.close()));
-      if (rooms.size) {
-        const admin = liveKitRooms(readLiveKitConfig());
-        for (const room of rooms) if (await admin.find(room)) await admin.remove(room);
-      }
-    }
-  },
-});
-
-const connection = (page: Page) => page.getByRole("status", { name: "Estado da conexão" });
-const participants = (page: Page) => page.getByRole("list", { name: "Participantes conectados" }).getByRole("listitem");
-
-async function connected(page: Page) {
-  await expect(connection(page)).toHaveText("Conectado", { timeout: 20_000 });
-}
-
-async function create(page: Page, rooms: Set<string>, name: string) {
-  await page.goto("/");
-  await page.getByRole("textbox", { name: "Seu nome" }).fill(name);
-  const response = page.waitForResponse((entry) => new URL(entry.url()).pathname === "/api/rooms");
-  await page.getByRole("button", { name: "Criar reunião" }).click();
-  expect((await response).status()).toBe(201);
-  await expect(page).toHaveURL(/\/sala\/[a-f0-9]{32}$/);
-  const roomId = new URL(page.url()).pathname.split("/").at(-1)!;
-  rooms.add(roomId);
-  await connected(page);
-  return roomId;
-}
-
-async function invite(page: Page) {
-  await page.getByRole("button", { name: "Copiar convite" }).click();
-  const link = await page.getByRole("textbox", { name: "Link de convite" }).inputValue();
-  expect(link).toBe(page.url());
-  return link;
-}
-
-async function join(page: Page, link: string, name: string) {
-  await page.goto(link);
-  await expect(page.getByRole("heading", { name: "Você foi convidado!" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Microfone" })).toBeDisabled();
-  await page.getByRole("textbox", { name: "Seu nome" }).fill(name);
-  await page.getByRole("button", { name: "Participar agora" }).click();
-  await connected(page);
-}
+import { connected, create, invite, join, meetingTest as test, participants } from "./meeting-browser";
 
 test("A — cria uma reunião real com o nome e avatar do criador", async ({ meetingPages }) => {
   const host = await meetingPages.newPage();
