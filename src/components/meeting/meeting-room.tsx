@@ -1,6 +1,6 @@
 "use client";
 
-import { Link2, MessageSquare, Mic, MicOff, Monitor, MonitorUp, PhoneOff, Settings } from "lucide-react";
+import { Link2, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Settings, Square } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Header } from "@/components/brand/header";
 import { Avatar } from "@/components/ui/avatar";
@@ -9,8 +9,10 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import type { RoomView } from "@/lib/room-contract";
 import type { AudioState } from "@/lib/meeting-audio";
+import { screenProfiles, type ScreenProfile, type ScreenState } from "@/lib/meeting-screen";
 import { AudioSettings } from "./audio-settings";
 import { ChatPanel } from "./chat-panel";
+import { PresentationStage } from "./presentation-stage";
 
 const futureControls = [
   { label: "Ativar ou desativar microfone", caption: "Microfone", icon: MicOff },
@@ -36,6 +38,9 @@ type LiveControls = {
   onOutput: (id?: string) => void;
   onPlayback: () => void;
   onRefreshDevices: () => void;
+  screen?: ScreenState;
+  onToggleScreen: () => void;
+  onScreenProfile: (profile: ScreenProfile) => void;
 };
 
 export function MeetingRoom({ demoParticipants = [], live }: {
@@ -43,17 +48,21 @@ export function MeetingRoom({ demoParticipants = [], live }: {
   live?: LiveControls;
 }) {
   const [chatOpen, setChatOpen] = useState(true);
+  const [participantsOpen, setParticipantsOpen] = useState(true);
   const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
   const chatId = useId();
   const controlsNoteId = useId();
   const audioSettingsId = useId();
   const microphoneStatusId = useId();
+  const screenStatusId = useId();
+  const participantsId = useId();
   const chatToggle = useRef<HTMLButtonElement>(null);
   const [microphone, sharing, invite, settings, leave] = futureControls;
   const participants = live?.room.participants ?? demoParticipants.map((p) => ({
     ...p, isCreator: false, microphone: false, speaking: false,
   }));
   const audio = live?.audio;
+  const screen = live?.screen;
   const audioDisabled = live?.busy || !!audio?.pending || live?.connectionStatus !== "Conectado";
   const microphoneStatus = audio?.pending === "enable" ? "Solicitando acesso ao microfone…"
     : audio?.pending === "disable" ? "Desativando microfone…"
@@ -91,12 +100,7 @@ export function MeetingRoom({ demoParticipants = [], live }: {
         </div>
         {live && <p role="status" aria-label="Estado da conexão" className="mb-4 text-sm text-room-muted">{live.connectionStatus}</p>}
         <div className="room-grid grid flex-1 gap-4" data-chat-open={chatOpen}>
-          <section aria-label="Tela compartilhada" className="grid min-h-60 min-w-0 place-content-center justify-items-center gap-4 rounded-2xl border border-room-line bg-room-panel/40 p-5 text-center md:min-h-96">
-            <span className="grid size-16 place-items-center rounded-2xl border border-room-line bg-room-panel text-room-muted">
-              <Monitor aria-hidden="true" className="size-8" />
-            </span>
-            <h2 className="text-lg font-semibold sm:text-xl">Nenhuma tela compartilhada.</h2>
-          </section>
+          <PresentationStage presentation={screen?.presentation} />
 
           <section aria-labelledby="participants-title" className="min-w-0 rounded-2xl border border-room-line bg-room-panel p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -104,32 +108,39 @@ export function MeetingRoom({ demoParticipants = [], live }: {
               {live
                 ? <Badge dark>{participants.length === 1 ? "1 participante ativo" : participants.length + " participantes ativos"}</Badge>
                 : demoParticipants.length > 0 && <Badge dark>Dados fictícios</Badge>}
+              {live && <Button variant="secondary" aria-controls={participantsId} aria-expanded={participantsOpen}
+                onClick={() => setParticipantsOpen(!participantsOpen)}>
+                {participantsOpen ? "Ocultar participantes" : "Mostrar participantes"}
+              </Button>}
             </div>
-            {participants.length > 0 ? (
-              <ul aria-label="Participantes conectados" className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {participants.map(({ id, name, isCreator, microphone: micOn, speaking }) => (
-                  <li key={id} className={`flex min-w-0 items-center gap-2.5 rounded-xl border bg-ink/60 p-2.5 ${speaking ? "border-success" : "border-room-line"}`}>
-                    <Avatar name={name} />
-                    <div className="min-w-0">
-                      <p className="[overflow-wrap:anywhere] text-sm font-medium">{name}</p>
-                      {live && (id === live.room.selfId || isCreator) && (
-                        <p className="text-sm text-room-muted">
-                          {[id === live.room.selfId && "Você", isCreator && "Criador"].filter(Boolean).join(" · ")}
-                        </p>
-                      )}
-                      {live && (
-                        <p className="flex items-center gap-1.5 text-sm text-room-muted">
-                          {micOn ? <Mic aria-hidden="true" className="size-4 shrink-0" /> : <MicOff aria-hidden="true" className="size-4 shrink-0" />}
-                          {speaking ? "Falando" : micOn ? "Microfone ligado" : "Microfone desligado"}
-                        </p>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-sm text-room-muted">{live ? "Nenhum participante ativo." : "Nenhum participante nesta prévia."}</p>
-            )}
+            <div id={participantsId} hidden={!participantsOpen}>
+              {participants.length > 0 ? (
+                <ul aria-label="Participantes conectados" className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {participants.map(({ id, name, isCreator, microphone: micOn, speaking }) => (
+                    <li key={id} className={`flex min-w-0 items-center gap-2.5 rounded-xl border bg-ink/60 p-2.5 ${speaking ? "border-success" : "border-room-line"}`}>
+                      <Avatar name={name} />
+                      <div className="min-w-0">
+                        <p className="[overflow-wrap:anywhere] text-sm font-medium">{name}</p>
+                        {live && (id === live.room.selfId || isCreator) && (
+                          <p className="text-sm text-room-muted">
+                            {[id === live.room.selfId && "Você", isCreator && "Criador"].filter(Boolean).join(" · ")}
+                          </p>
+                        )}
+                        {live && (
+                          <p className="flex items-center gap-1.5 text-sm text-room-muted">
+                            {micOn ? <Mic aria-hidden="true" className="size-4 shrink-0" /> : <MicOff aria-hidden="true" className="size-4 shrink-0" />}
+                            {speaking ? "Falando" : micOn ? "Microfone ligado" : "Microfone desligado"}
+                          </p>
+                        )}
+                        {screen?.presentation?.identity === id && <p className="text-sm text-room-muted">Apresentando</p>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-room-muted">{live ? "Nenhum participante ativo." : "Nenhum participante nesta prévia."}</p>
+              )}
+            </div>
           </section>
           <ChatPanel id={chatId} open={chatOpen} onClose={closeChat} preview={!live} />
         </div>
@@ -166,7 +177,16 @@ export function MeetingRoom({ demoParticipants = [], live }: {
               <span aria-hidden="true" className="text-center text-sm leading-tight text-room-muted">Microfone</span>
             </div>
           ) : renderControl(microphone)}
-          {renderControl(sharing)}
+          {screen ? (
+            <div className="flex min-w-0 flex-col items-center gap-1.5">
+              <IconButton label={screen.sharing ? "Parar compartilhamento" : "Compartilhar tela"}
+                variant={screen.sharing ? "primary" : "secondary"} aria-describedby={screenStatusId}
+                disabled={live?.busy || screen.pending || (!screen.sharing && (!screen.available || live?.connectionStatus !== "Conectado"))}
+                onClick={live?.onToggleScreen}
+                icon={screen.sharing ? <Square aria-hidden="true" className="size-5" /> : <MonitorUp aria-hidden="true" className="size-5" />} />
+              <span aria-hidden="true" className="text-center text-sm leading-tight text-room-muted">{screen.sharing ? "Parar apresentação" : "Compartilhar tela"}</span>
+            </div>
+          ) : renderControl(sharing)}
           <div className="flex min-w-0 flex-col items-center gap-1.5">
             <IconButton
               ref={chatToggle}
@@ -198,9 +218,28 @@ export function MeetingRoom({ demoParticipants = [], live }: {
         {live && audio && <p id={microphoneStatusId} role="status" aria-label="Estado do microfone" className="mt-3 text-center text-sm text-room-muted">
           {microphoneStatus}{audio.message && ` · ${audio.message}`}
         </p>}
+        {live && screen && (
+          <div className="mx-auto mt-3 grid max-w-xl justify-items-center gap-2 text-sm text-room-muted">
+            {screen.available && <label className="flex flex-wrap items-center justify-center gap-2">
+              Qualidade da tela
+              <select value={screen.profile} disabled={screen.pending || screen.sharing || live.busy}
+                onChange={(event) => live.onScreenProfile(event.target.value as ScreenProfile)}
+                className="focus-ring min-h-11 max-w-full rounded-lg border border-room-line bg-ink px-2 text-surface">
+                {Object.entries(screenProfiles).map(([id, profile]) =>
+                  <option key={id} value={id}>{profile.label} · até {profile.width} × {profile.height} · {profile.fps} FPS</option>)}
+              </select>
+            </label>}
+            <p id={screenStatusId} role="status" aria-label="Estado do compartilhamento" className="text-center">
+              {screen.message || (screen.pending ? "Preparando compartilhamento…"
+                : screen.sharing ? "Sua tela está sendo compartilhada."
+                  : screen.available ? "Compartilhamento experimental · Qualidade adaptável à rede"
+                    : "A captura de tela está indisponível neste navegador ou endereço.")}
+            </p>
+          </div>
+        )}
         <p id={controlsNoteId} className="mt-3 text-center text-sm text-room-muted">
           {live
-            ? "Compartilhamento de tela e envio de mensagens estão em desenvolvimento."
+            ? screen ? "O envio de mensagens está em desenvolvimento." : "O compartilhamento de tela está disponível no ambiente local de desenvolvimento."
             : "Áudio, compartilhamento, convites, configurações e saída indisponíveis nesta prévia."}
         </p>
       </footer>

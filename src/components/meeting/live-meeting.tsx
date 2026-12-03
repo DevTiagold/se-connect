@@ -3,6 +3,7 @@
 import { ConnectionState, DisconnectReason, Room, RoomEvent } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
 import { MeetingAudio, voicePublishDefaults, type AudioState } from "@/lib/meeting-audio";
+import { MeetingScreen, type ScreenState } from "@/lib/meeting-screen";
 import { roomPath } from "@/lib/meeting-entry";
 import { roomApi, roomRequest, RoomRequestError } from "@/lib/room-client";
 import { isRoomEnded, roomErrors, type RoomConnection, type RoomView } from "@/lib/room-contract";
@@ -14,7 +15,7 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
   onRetry: () => void;
   enableMicrophone?: boolean;
 }) {
-  const { roomId, creatorId, url, token } = connection;
+  const { roomId, creatorId, url, token, screenSharing } = connection;
   const [view, setView] = useState<RoomView>();
   const [status, setStatus] = useState("Conectando…");
   const [notice, setNotice] = useState<{ message: string; retry?: boolean }>();
@@ -25,12 +26,16 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
   const inFlight = useRef<"leave" | "close" | null>(null);
   const [audio, setAudio] = useState<AudioState>();
   const audioController = useRef<MeetingAudio>(null);
+  const [screen, setScreen] = useState<ScreenState>();
+  const screenController = useRef<MeetingScreen>(null);
 
   useEffect(() => {
     const abort = new AbortController();
-    const client = new Room({ publishDefaults: voicePublishDefaults });
+    const client = new Room({ publishDefaults: voicePublishDefaults, adaptiveStream: !!screenSharing, dynacast: !!screenSharing });
     const media = new MeetingAudio(client, setAudio);
+    const presentation = screenSharing ? new MeetingScreen(client, setScreen) : undefined;
     audioController.current = media;
+    screenController.current = presentation ?? null;
     let connectedOnce = false;
 
     function sync() {
@@ -84,6 +89,8 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
       })
       .on(RoomEvent.Disconnected, (reason) => {
         media.dispose();
+        presentation?.dispose();
+        if (presentation) setScreen(undefined);
         if (reason === DisconnectReason.ROOM_DELETED) {
           setNotice({ message: roomErrors.room_closed[1] });
         } else if (connectedOnce && !inFlight.current) {
@@ -105,11 +112,13 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     return () => {
       abort.abort();
       media.dispose();
+      presentation?.dispose();
       audioController.current = null;
+      screenController.current = null;
       client.removeAllListeners();
       void client.disconnect().catch(() => {});
     };
-  }, [roomId, creatorId, url, token, enableMicrophone]);
+  }, [roomId, creatorId, url, token, enableMicrophone, screenSharing]);
 
   async function copyInvite() {
     const link = new URL(roomPath(roomId), window.location.origin).href;
@@ -131,11 +140,13 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     try {
       await roomRequest(roomApi(roomId), { action });
       audioController.current?.dispose();
+      screenController.current?.dispose();
       if (action === "leave") window.location.assign("/");
       else setNotice({ message: roomErrors.room_closed[1] });
     } catch (error) {
       if (error instanceof RoomRequestError && isRoomEnded(error.code)) {
         audioController.current?.dispose();
+        screenController.current?.dispose();
         setNotice({ message: error.message });
       } else {
         setWarning(error instanceof RoomRequestError ? error.message : roomErrors.meeting_unavailable[1]);
@@ -151,6 +162,9 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
   return <MeetingRoom live={{
     room: view, connectionStatus: status, invite, feedback, busy: !!operation,
     audio,
+    screen,
+    onToggleScreen: () => void screenController.current?.toggle(),
+    onScreenProfile: (profile) => screenController.current?.setProfile(profile),
     onToggleMicrophone: () => void audioController.current?.toggleMicrophone(),
     onInput: (id) => void audioController.current?.setInput(id),
     onOutput: (id) => void audioController.current?.setOutput(id),
