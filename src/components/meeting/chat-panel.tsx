@@ -1,7 +1,9 @@
 import { MessageSquare, Send, X } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 
-export function ChatPanel({ id, open, onClose }: { id: string; open: boolean; onClose: () => void }) {
+export function ChatPanel({ id, open, onClose, preview = true }: {
+  id: string; open: boolean; onClose: () => void; preview?: boolean;
+}) {
   return (
     <aside id={id} hidden={!open} aria-labelledby={`${id}-title`} className="room-chat min-w-0 rounded-2xl border border-room-line bg-room-panel">
       <div className="flex h-full min-h-64 flex-col">
@@ -16,7 +18,7 @@ export function ChatPanel({ id, open, onClose }: { id: string; open: boolean; on
         </div>
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-5 py-6 text-center text-sm text-room-muted">
           <MessageSquare aria-hidden="true" className="size-6" />
-          <p>Nenhuma mensagem nesta prévia.</p>
+          <p>{preview ? "Nenhuma mensagem nesta prévia." : "O envio de mensagens está em desenvolvimento."}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-room-line p-4">
           <input

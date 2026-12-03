@@ -17,6 +17,7 @@ export default defineConfig([
     "playwright-report/**",
     "test-results/**",
     "blob-report/**",
+    "artifacts/**",
     "next-env.d.ts",
   ]),
 ]);

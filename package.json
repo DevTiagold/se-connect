@@ -9,22 +9,31 @@
   },
   "packageManager": "npm@11.21.3",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:integration": "node --conditions=react-server --env-file-if-exists=.env.local node_modules/@playwright/test/cli.js test --config playwright.integration.config.ts",
     "test:e2e": "playwright test",
-    "test:visual": "playwright test --config playwright.visual.config.ts"
+    "test:visual": "playwright test --config playwright.visual.config.ts",
+    "infra:up": "docker compose --env-file .env.local up -d --wait livekit",
+    "infra:down": "docker compose --env-file .env.local down",
+    "infra:status": "docker compose --env-file .env.local ps",
+    "infra:logs": "docker compose --env-file .env.local logs --follow livekit"
   },
   "dependencies": {
     "geist": "1.9.2",
+    "livekit-client": "2.26.2",
+    "livekit-server-sdk": "2.20.1",
     "lucide-react": "1.85.0",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

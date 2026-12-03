@@ -2,6 +2,28 @@
 
 ## Não lançado
 
+### Etapa 04 — Reuniões e participantes no LiveKit
+
+- Criação pública de reuniões no LiveKit, convites copiáveis e entrada pelo link ou código com nome de exibição.
+- Sessão efêmera por sala, recuperação após atualização e presença em tempo real com indicação do criador e do próprio usuário.
+- Saída individual, encerramento confirmado pelo criador e mensagens em português para estados de conexão, lotação e indisponibilidade.
+- Testes isolados de API e componentes e cenários de navegador com LiveKit real. Microfone, webcam, tela e envio de mensagens continuam reservados às próximas etapas.
+
+### Etapa 03.1 — LiveKit self-hosted
+
+- ADR da topologia de nó único e Docker Compose local com LiveKit Server, sinalização e transporte WebRTC.
+- Administração de salas e emissão de JWT vinculada a sessões assinadas de teste, com integração dos SDKs oficiais.
+- Prova de conceito de desenvolvimento e suíte de navegadores reais para transporte de dados, isolamento, desconexão e tentativa de reutilização de token.
+- Retirada do Upstash, dos scripts Lua e da presença por polling. Os fluxos públicos de reuniões ficam temporariamente indisponíveis durante a migração.
+- Documentação de configuração, implantação futura e riscos de encerramento e compartilhamento exclusivo.
+
+### Etapa 03 — Salas e convites
+
+- Criação e entrada de participantes com persistência Redis, convites em `/sala/[roomId]` e sessões por sala.
+- Lista de participantes com presença periódica, convites copiáveis, saída individual e encerramento pelo criador.
+- Limites de vagas e requisições, expiração de salas, operações concorrentes protegidas e erros em português.
+- Testes em memória, E2E com fixture de transporte, integração Redis optativa e documentação de API e ciclo de vida.
+
 ### Etapa 02 — Identidade visual e interface inicial
 
 - Identidade Se Connect com marca e favicon SVG, tokens de cores, tipografia Geist e ícones Lucide.

@@ -1,63 +1,43 @@
 # Se Connect
 
-O Se Connect é um projeto independente para realizar reuniões em tempo real pelo navegador, sem exigir instalação de aplicativos ou criação de contas. O produto prevê convites por link, áudio, compartilhamento de tela e chat, com isolamento por sala.
+O Se Connect é uma plataforma de reuniões temporárias pelo navegador, sem contas. Na Etapa 04, a página inicial cria salas reais no LiveKit self-hosted. Convidados entram com nome e link ou código da sala. O navegador mostra a presença pelos eventos do LiveKit e recupera a mesma identidade após atualizar a página com uma sessão válida.
 
-A Etapa 02 entrega a identidade visual, uma página inicial com validação local em português brasileiro e prévias de pré-entrada e sala. A criação de salas, a entrada em reuniões e a comunicação em tempo real estão previstas no [roteiro](docs/ROADMAP.md).
+## Desenvolvimento
 
-## Stack
+Use Node.js 24.15.0 ou superior dentro da versão 24 LTS, npm 11 e Git. Para o LiveKit, use Docker Desktop com containers Linux e Docker Compose v2. Siga a [configuração local do LiveKit](docs/LIVEKIT_SETUP.md) para gerar `.env.local`.
 
-- Next.js com App Router, React, TypeScript em modo estrito e Tailwind CSS.
-- Geist para tipografia local e Lucide React para ícones. Consulte o [sistema de design](docs/DESIGN_SYSTEM.md).
-- npm para gerenciar dependências e ESLint para verificar o código.
-- Vitest e React Testing Library para testes unitários e Playwright com Chromium para testes de navegador.
-- GitHub Actions para a integração contínua.
-
-## Pré-requisitos e execução local
-
-Use Git, Node.js 24 LTS a partir da versão 24.15.0 e npm 11. O CI lê o intervalo de versões do Node.js em `engines.node` no `package.json`. O campo `packageManager` registra a versão do npm usada na fundação.
-
-```sh
-npm ci
-npm run dev
+```powershell
+npm.cmd ci
+npm.cmd run infra:up
+npm.cmd run dev
 ```
 
-Acesse [http://localhost:3000](http://localhost:3000). Para executar em modo de produção, rode `npm run build` seguido de `npm run start`.
+`infra:up` inicia o LiveKit em segundo plano. `dev` inicia o Next.js em [127.0.0.1:3000](http://127.0.0.1:3000). Use `Ctrl+C` no terminal do Next.js para parar a aplicação e `npm.cmd run infra:down` para parar o serviço do Compose.
 
-### Prévias de desenvolvimento
+Na página inicial, informe seu nome e clique em **Criar reunião**. Use **Copiar convite** e abra o link em outro perfil ou janela privada para entrar como convidado no mesmo computador. **Sair** encerra a conexão individual. O criador pode usar **Encerrar reunião** e confirmar a exclusão da sala para todos. Áudio, webcam, compartilhamento de tela e envio de mensagens ficam para etapas futuras. Consulte o [ciclo de vida das reuniões](docs/ROOM_LIFECYCLE.md) para conhecer os prazos de expiração e o efeito das reinicializações.
 
-Com `npm run dev`, acesse [/preview/pre-entry](http://localhost:3000/preview/pre-entry) para ver a pré-entrada e [/preview/meeting](http://localhost:3000/preview/meeting) para ver a sala. Os controles futuros aparecem desabilitados e a sala identifica os participantes fictícios. O painel de chat abre e fecha localmente. As duas rotas são excluídas do build de produção.
+As prévias [de pré-entrada](http://127.0.0.1:3000/preview/pre-entry) e [de reunião](http://127.0.0.1:3000/preview/meeting) mostram a interface aprovada. A lista de exemplo na segunda prévia contém dados fictícios. A [prova de conceito](http://127.0.0.1:3000/preview/livekit) requer uma sessão de teste assinada, provisionada pela suíte de integração. As rotas de prévia são excluídas do build de produção.
 
 ## Validação
 
 | Comando | Verificação |
 | --- | --- |
-| `npm run lint` | Executa o ESLint. |
-| `npm run typecheck` | Gera os tipos de rotas e executa o TypeScript em modo estrito. |
-| `npm run test` | Executa os testes unitários uma vez. |
-| `npm run test:coverage` | Executa os testes unitários e gera cobertura no terminal e em `coverage/index.html`. |
-| `npm run build` | Gera o build de produção. |
-| `npx playwright install chromium` | Instala o Chromium necessário aos testes de navegador. |
-| `npm run test:e2e` | Testa o build de produção com um servidor próprio na porta 3100. |
-| `npm run test:visual` | Verifica os layouts em seis larguras e salva capturas locais em `artifacts/visual/`, usando um servidor de desenvolvimento na porta 3101. |
-| `npm audit` | Consulta a auditoria de dependências do npm. |
+| `npm.cmd run lint` / `npm.cmd run typecheck` | ESLint, tipos de rotas e TypeScript estrito. |
+| `npm.cmd test` / `npm.cmd run test:coverage` | Testes unitários e cobertura em `coverage/index.html`. As chamadas administrativas dos unitários usam respostas HTTP simuladas. |
+| `npm.cmd run build` | Build de produção. |
+| `npx.cmd playwright install chromium` | Chromium para os testes de navegador. |
+| `npm.cmd run test:e2e` | Página inicial, validações públicas, comunicação indisponível e exclusão de prévias, com o build na porta 3100. |
+| `npm.cmd run test:visual` | Layouts em seis larguras e capturas em `artifacts/visual/`, com Next.js na porta 3101. |
+| `npm.cmd run test:integration` | Criação, convites, presença, isolamento, atualização, saída e encerramento em Chromium, além da prova de conceito WebRTC. Usa LiveKit real em 7880 e Next.js em 3102. |
+| `npm.cmd audit` | Auditoria das dependências npm. |
 
-Instale o Chromium antes de executar os testes de navegador. Rode `npm run build` antes de `npm run test:e2e`. Em Linux, use `npx playwright install --with-deps chromium` quando for necessário instalar as bibliotecas do sistema. Se o PowerShell bloquear o script `npm.ps1`, use `npm.cmd` e `npx.cmd` nos comandos correspondentes.
+Execute as suítes de navegador sequencialmente. Rode o build antes de `test:e2e`. No Linux, instale Chromium com `npx playwright install --with-deps chromium` se forem necessárias bibliotecas do sistema. O GitHub Actions executa a validação padrão e um job independente para a integração com LiveKit local ao runner.
 
-## Estrutura
+## Projeto
 
-```text
-.github/workflows/  Integração contínua
-docs/               Requisitos, arquitetura, roteiro e sistema de design
-src/app/            Layout, tokens, favicon, página inicial e rotas de prévia
-src/components/     Marca, controles de interface, formulário e telas de reunião
-src/lib/            Validação local de nomes e convites
-tests/unit/         Testes de componentes com React Testing Library
-tests/e2e/          Testes de navegador sobre o build de produção
-tests/visual/       Testes responsivos e capturas em desenvolvimento
-```
+- [Requisitos do MVP](docs/REQUIREMENTS.md) e [roteiro](docs/ROADMAP.md).
+- [Arquitetura](docs/ARCHITECTURE.md), [ADR 0001](docs/adr/0001-livekit-self-hosted-with-ephemeral-state.md) e [ciclo de vida](docs/ROOM_LIFECYCLE.md).
+- [API](docs/API.md), [sistema de design](docs/DESIGN_SYSTEM.md) e [estratégia futura de hospedagem](docs/DEPLOYMENT.md).
+- [Instruções do repositório](AGENTS.md) e [histórico de mudanças](CHANGELOG.md).
 
-Consulte as [instruções do repositório](AGENTS.md), os [requisitos](docs/REQUIREMENTS.md), a [arquitetura](docs/ARCHITECTURE.md) e o [histórico de mudanças](CHANGELOG.md).
-
-## Direitos autorais
-
-O Se Connect é um projeto proprietário de tiagocarvalho, com todos os direitos reservados. Consulte o [aviso de direitos autorais](LICENSE).
+O Se Connect é um projeto proprietário de tiagocarvalho, com todos os direitos reservados. Consulte a [licença](LICENSE).

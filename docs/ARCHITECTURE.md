@@ -1,38 +1,22 @@
 # Arquitetura do Se Connect
 
-## Decisões aprovadas para a fundação
+O Next.js usa App Router, React e TypeScript estrito. Tailwind CSS, Geist e Lucide sustentam o [sistema de design](DESIGN_SYSTEM.md). A implantação inicial prevê um processo de coordenação do backend e um nó LiveKit, sem armazenamento permanente. O navegador conecta diretamente ao LiveKit para sinalização e WebRTC. Consulte o [ADR 0001](adr/0001-livekit-self-hosted-with-ephemeral-state.md).
 
-- Next.js com App Router e React compõem a aplicação web. Rotas, layout e estilos globais ficam em `src/app`.
-- TypeScript em modo estrito, ESLint, testes unitários e testes de navegador compõem a validação. O pipeline do GitHub Actions roda com dependências fixadas pelo lockfile.
-- A fundação consiste em uma página estática de apresentação. A infraestrutura de comunicação será adicionada nas etapas de integração.
-
-## Interface inicial
-
-A rota pública renderiza a identidade da marca e o formulário. A validação ocorre no navegador, e nomes e convites permanecem no estado local do formulário.
-
-Os componentes de pré-entrada e sala são reutilizados pelas rotas de demonstração. O Next.js reconhece a extensão `.dev.tsx` como página apenas ao iniciar o servidor de desenvolvimento. Os dados fictícios residem na rota de prévia da sala. A comunicação real seguirá a arquitetura proposta abaixo.
-
-## Arquitetura proposta
-
-| Componente | Responsabilidade |
+| Componente | Responsabilidade na Etapa 04 |
 | --- | --- |
-| Navegador | Interface, captura de áudio e tela, reprodução, chat e reconexão. |
-| Backend web | Resolver convites, validar a autorização, emitir tokens de sala com privilégios mínimos e coordenar alterações de compartilhamento. |
-| LiveKit e WebRTC | Infraestrutura de mídia em tempo real para áudio e tela, com sessões vinculadas à sala autorizada. |
-| Redis | Coordenar concorrência e estado efêmero compartilhado entre instâncias do backend, se necessário. |
-| Vercel | Hospedar a aplicação web e os endpoints compatíveis. A infraestrutura de mídia continuará externa à Vercel. |
+| `src/app` e `src/components` | Página inicial, pré-entrada, sala pública, controles e mensagens de erro. A interface usa o SDK para conectar e acompanhar a presença. |
+| `src/server/rooms` | IDs aleatórios de 128 bits, validação das requisições e autoridade efêmera para criador, sessões e vagas pendentes. |
+| `src/server/livekit` | Configuração, administração de salas, assinatura de sessões e emissão de JWT com privilégios mínimos. Módulos com segredos usam `server-only`. |
+| `src/app/preview/livekit` | Cliente oficial e endpoint de token em desenvolvimento. Os eventos do SDK atualizam a lista de participantes. |
+| LiveKit Server | Estado temporário de sala, participantes, sinalização e transporte. |
+| Teste Playwright de integração | Processo confiável que cria e exclui salas de teste e provisiona sessões assinadas para contextos independentes. |
 
-O backend associa cada convite a uma identidade de sala e autoriza a associação entre usuário convidado e sala antes de emitir um token curto. A mesma delimitação deve se aplicar à mídia, ao chat, à presença e à reconexão. Eventos e estado compartilhado serão indexados por sala, com verificação de autorização no servidor.
+A infraestrutura fixa LiveKit Server **1.13.11**. O `livekit-server-sdk` **2.20.1** fornece a API Twirp e assinatura de JWT. O `livekit-client` **2.26.2** conecta navegadores e fornece os eventos de sala, com a interface própria. O lockfile fixa a resolução das dependências. Referências oficiais do [servidor](https://github.com/livekit/livekit/releases/tag/v1.13.11), [SDK de servidor](https://www.npmjs.com/package/livekit-server-sdk/v/2.20.1) e [SDK de navegador](https://www.npmjs.com/package/livekit-client/v/2.26.2).
 
-## Compartilhamento exclusivo de tela
+## Coordenação temporária
 
-O servidor deve arbitrar o direito de publicar a tela, por sala, com uma operação atômica. Se dois participantes solicitarem a publicação em paralelo, somente um deve receber a autorização. A camada de mídia deve aplicar essa autorização ao publicar a faixa de tela, pois ocultar controles na interface ou gravar a posse no Redis, isoladamente, não impede publicações concorrentes.
+O LiveKit mantém salas e conexões em memória. Um coordenador no processo Node.js é compartilhado pelos handlers da aplicação via `globalThis`. As operações sobre a mesma sala são serializadas. A capacidade considera participantes já conectados e credenciais pendentes com janela curta, e o LiveKit aplica o limite na conexão. O backend verifica o SID LiveKit correspondente antes de emitir credenciais. A autorização do criador vem do registro de criação no backend.
 
-A proposta usa uma reserva com identificador monotônico e expiração. Antes de autorizar um novo participante, o servidor deve revogar a autorização anterior e confirmar que a faixa anterior saiu da sala. Retentativas e liberações devem identificar a reserva original para que mensagens atrasadas não interfiram na reserva vigente. A expiração inicia recuperação e reconciliação com a mídia, inclusive quando houver falha entre a reserva e a publicação.
+A interface lê a identidade local e os participantes remotos do SDK após conectar e atualiza a lista pelos eventos da sala. O coordenador usa consultas administrativas durante a admissão e uma reconciliação periódica dos SIDs para descartar registros expirados. A arquitetura exige uma única instância de coordenação. Consulte o [ciclo de vida](ROOM_LIFECYCLE.md).
 
-## Pendências de validação
-
-- Confirmar que a autorização de publicação e a revogação no LiveKit conseguem impedir publicações com permissões antigas durante a troca de apresentador.
-- Exercitar solicitações simultâneas, desconexões, reconexões, repetição de pedidos e falhas durante a transição. Definir a recuperação com a autoridade de mídia antes de declarar a exclusividade validada.
-- Definir ciclo de vida de salas e convites, política de tokens e transporte de chat.
-- Medir qualidade de áudio e tela, validar isolamento entre salas e confirmar compatibilidade da aplicação web com a Vercel.
+A suíte de integração exercita criação, admissão e encerramento em handlers distintos com o mesmo processo Next.js, usando navegadores independentes e o LiveKit real. A prova de conceito mantém cookies e permissões próprios para o transporte de dados de teste.
