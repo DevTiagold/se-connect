@@ -1,24 +1,47 @@
 # Se Connect
 
-O Se Connect é uma plataforma de reuniões temporárias pelo navegador, sem contas. Na Etapa 04, a página inicial cria salas reais no LiveKit self-hosted. Convidados entram com nome e link ou código da sala. O navegador mostra a presença pelos eventos do LiveKit e recupera a mesma identidade após atualizar a página com uma sessão válida.
+O Se Connect é uma plataforma de reuniões temporárias pelo navegador, sem contas. Crie uma sala no LiveKit self-hosted e convide participantes por link ou código. A sala exibe quem está conectado e quem está falando. O microfone começa desligado, com opção de ativá-lo na pré-entrada ou durante a reunião.
 
-## Desenvolvimento
+## Pré-requisitos no Windows
 
-Use Node.js 24.15.0 ou superior dentro da versão 24 LTS, npm 11 e Git. Para o LiveKit, use Docker Desktop com containers Linux e Docker Compose v2. Siga a [configuração local do LiveKit](docs/LIVEKIT_SETUP.md) para gerar `.env.local`.
+- Git, Node.js 24 LTS a partir de 24.15.0 e npm 11.
+- Docker Desktop em execução com contêineres Linux e Docker Compose v2.
+- Arquivo `.env.local` com credenciais locais próprias e o IPv4 de mídia atual do computador. Siga o [passo a passo do LiveKit](docs/LIVEKIT_SETUP.md).
+
+## Primeira instalação
 
 ```powershell
 npm.cmd ci
+```
+
+## Inicialização cotidiana
+
+```powershell
 npm.cmd run infra:up
+npm.cmd run infra:status
 npm.cmd run dev
 ```
 
-`infra:up` inicia o LiveKit em segundo plano. `dev` inicia o Next.js em [127.0.0.1:3000](http://127.0.0.1:3000). Use `Ctrl+C` no terminal do Next.js para parar a aplicação e `npm.cmd run infra:down` para parar o serviço do Compose.
+Abra [127.0.0.1:3000](http://127.0.0.1:3000). Para testar com dois participantes, crie uma sala e abra o convite em outro perfil ou janela privada no mesmo computador. Use fones de ouvido para evitar realimentação no teste manual. As configurações de áudio ficam na barra inferior da sala.
 
-Na página inicial, informe seu nome e clique em **Criar reunião**. Use **Copiar convite** e abra o link em outro perfil ou janela privada para entrar como convidado no mesmo computador. **Sair** encerra a conexão individual. O criador pode usar **Encerrar reunião** e confirmar a exclusão da sala para todos. Áudio, webcam, compartilhamento de tela e envio de mensagens ficam para etapas futuras. Consulte o [ciclo de vida das reuniões](docs/ROOM_LIFECYCLE.md) para conhecer os prazos de expiração e o efeito das reinicializações.
+## Encerramento
+
+Pressione `Ctrl+C` no terminal do Next.js. Em seguida, execute na raiz do projeto.
+
+```powershell
+npm.cmd run infra:down
+```
+
+## Monitoramento
+
+```powershell
+npm.cmd run infra:status
+npm.cmd run infra:logs
+```
 
 As prévias [de pré-entrada](http://127.0.0.1:3000/preview/pre-entry) e [de reunião](http://127.0.0.1:3000/preview/meeting) mostram a interface aprovada. A lista de exemplo na segunda prévia contém dados fictícios. A [prova de conceito](http://127.0.0.1:3000/preview/livekit) requer uma sessão de teste assinada, provisionada pela suíte de integração. As rotas de prévia são excluídas do build de produção.
 
-## Validação
+## Testes
 
 | Comando | Verificação |
 | --- | --- |
@@ -28,10 +51,24 @@ As prévias [de pré-entrada](http://127.0.0.1:3000/preview/pre-entry) e [de reu
 | `npx.cmd playwright install chromium` | Chromium para os testes de navegador. |
 | `npm.cmd run test:e2e` | Página inicial, validações públicas, comunicação indisponível e exclusão de prévias, com o build na porta 3100. |
 | `npm.cmd run test:visual` | Layouts em seis larguras e capturas em `artifacts/visual/`, com Next.js na porta 3101. |
-| `npm.cmd run test:integration` | Criação, convites, presença, isolamento, atualização, saída e encerramento em Chromium, além da prova de conceito WebRTC. Usa LiveKit real em 7880 e Next.js em 3102. |
+| `npm.cmd run test:integration` | Salas reais, mídia de voz sintética, estatísticas RTP e ciclo de vida em Chromium. Usa LiveKit real em 7880 e Next.js em 3102. |
 | `npm.cmd audit` | Auditoria das dependências npm. |
 
-Execute as suítes de navegador sequencialmente. Rode o build antes de `test:e2e`. No Linux, instale Chromium com `npx playwright install --with-deps chromium` se forem necessárias bibliotecas do sistema. O GitHub Actions executa a validação padrão e um job independente para a integração com LiveKit local ao runner.
+Após `npm.cmd ci`, execute lint, tipos e testes unitários. Instale o Chromium antes das suítes de navegador. Pare o servidor de desenvolvimento para que elas possam iniciar suas instâncias do Next.js, mantenha o LiveKit ativo durante a integração e rode o build antes de `test:e2e`. Execute as suítes de navegador sequencialmente. O GitHub Actions roda a validação e a integração em jobs separados.
+
+## Solução de problemas
+
+| Sintoma | Ação no Windows |
+| --- | --- |
+| Docker Desktop indisponível | Abra o Docker Desktop, aguarde o Engine Linux e confira `docker info`. |
+| Node.js não reconhecido | Após instalar o Node, reabra o terminal e confira `node -v`. |
+| PowerShell bloqueia o npm | Use `npm.cmd` no lugar de `npm`. |
+| Porta 3000 ocupada | Identifique o processo com `Get-NetTCPConnection -LocalPort 3000 -State Listen`. Encerre a instância anterior do projeto ou use `npm.cmd run dev -- --port 3001` e acesse a nova origem. |
+| LiveKit indisponível ou mudança de IPv4 | Confira `infra:status`, atualize `SE_CONNECT_LIVEKIT_ICE_IP` em `.env.local` se o endereço mudou e execute `infra:up`. |
+| Microfone indisponível ou acesso negado | Confira o dispositivo no Windows e a permissão do site no navegador. Na sala, abra **Configurações de áudio** para selecionar outra entrada. |
+| Áudio remoto bloqueado | Clique em **Habilitar áudio da reunião** quando o navegador bloquear a reprodução. |
+
+Consulte o [guia de execução local](docs/EXECUCAO_LOCAL.md), a [configuração do LiveKit](docs/LIVEKIT_SETUP.md) e o [guia de áudio](docs/AUDIO.md).
 
 ## Projeto
 

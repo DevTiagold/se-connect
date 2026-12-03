@@ -48,3 +48,4 @@ Ações habilitadas apresentam mudança visual no hover e contorno no foco por t
 - Preserve legibilidade, foco visível, alvos de interação e ausência de rolagem horizontal em 320, 375, 768, 1024, 1440 e 1920 px.
 - O nome é normalizado e limitado a 60 caracteres. O convite aceita um identificador hexadecimal de 32 caracteres ou um link `/sala/[roomId]` da mesma origem da página. O servidor valida o formato e a existência da sala.
 - Identifique dados fictícios nas prévias. Na sala pública, indique criador e próprio usuário, ofereça cópia manual do convite e confirme o encerramento antes de enviar a ação.
+- Na Etapa 05, os controles de microfone e configurações na barra inferior passam a operar na sala pública. O painel usa a paleta escura e seletores nativos. Na lista, o ícone acompanha o estado do microfone, e o texto **Falando** acompanha a borda de atividade. A pré-entrada pública mostra uma caixa desmarcada para ativação opcional.

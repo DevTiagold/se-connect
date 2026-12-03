@@ -1,5 +1,5 @@
 import "server-only";
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { RoomError } from "../rooms/errors";
 import type { LiveKitConfig } from "./config";
 import { probePermissions } from "./permissions";
@@ -23,7 +23,8 @@ export async function issueMeetingToken(config: LiveKitConfig, session: ReturnTy
   if (ttl <= 0) throw new RoomError("unauthorized");
   const token = new AccessToken(config.key, config.secret, { identity: session.identity, name: session.name, ttl });
   token.addGrant({
-    room: session.room, roomJoin: true, canSubscribe: false, canPublish: false,
+    room: session.room, roomJoin: true, canSubscribe: true, canPublish: true,
+    canPublishSources: [TrackSource.MICROPHONE],
     canPublishData: false, canUpdateOwnMetadata: false,
   });
   return { token: await token.toJwt(), url: config.browserUrl };

@@ -83,8 +83,9 @@ it("cria uma sala uma única vez por solicitação e emite um JWT restrito e um 
   expect(first.response.headers.get("set-cookie")).toContain("HttpOnly");
   const claims = await new TokenVerifier(key, secret).verify(first.result.token);
   expect(claims).toMatchObject({ sub: first.result.creatorId, name: body.name, video: {
-    room: first.result.roomId, roomJoin: true, canPublish: false, canPublishData: false, canSubscribe: false,
+    room: first.result.roomId, roomJoin: true, canPublish: true, canPublishData: false, canSubscribe: true,
   } });
+  expect(claims.video?.canPublishSources).toEqual(["microphone"]);
   expect(claims.video?.roomAdmin).not.toBe(true);
 });
 

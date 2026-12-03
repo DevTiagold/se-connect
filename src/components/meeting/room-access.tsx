@@ -10,7 +10,7 @@ import { RoomNotice } from "./room-notice";
 type Access =
   | { stage: "loading" }
   | { stage: "invite" }
-  | { stage: "meeting"; connection: RoomConnection }
+  | { stage: "meeting"; connection: RoomConnection; enableMicrophone?: boolean }
   | { stage: "notice"; message: string; retry?: boolean };
 
 export function RoomAccess({ roomId }: { roomId: string }) {
@@ -49,9 +49,9 @@ export function RoomAccess({ roomId }: { roomId: string }) {
       return <RoomNotice message="Verificando a reunião…" />;
     case "invite":
       return <InvitePreview roomId={roomId} onRoomEnded={ended}
-        onAdmission={(connection) => setAccess({ stage: "meeting", connection })} />;
+        onAdmission={(connection, enableMicrophone) => setAccess({ stage: "meeting", connection, enableMicrophone })} />;
     case "meeting":
-      return <LiveMeeting connection={access.connection} onRetry={retry} />;
+      return <LiveMeeting connection={access.connection} onRetry={retry} enableMicrophone={access.enableMicrophone} />;
     case "notice":
       return <RoomNotice message={access.message} onRetry={access.retry ? retry : undefined} />;
   }

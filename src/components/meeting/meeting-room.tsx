@@ -1,6 +1,6 @@
 "use client";
 
-import { Link2, MessageSquare, MicOff, Monitor, MonitorUp, PhoneOff, Settings } from "lucide-react";
+import { Link2, MessageSquare, Mic, MicOff, Monitor, MonitorUp, PhoneOff, Settings } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Header } from "@/components/brand/header";
 import { Avatar } from "@/components/ui/avatar";
@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import type { RoomView } from "@/lib/room-contract";
+import type { AudioState } from "@/lib/meeting-audio";
+import { AudioSettings } from "./audio-settings";
 import { ChatPanel } from "./chat-panel";
 
 const futureControls = [
@@ -28,6 +30,12 @@ type LiveControls = {
   onCopy: () => void;
   onLeave: () => void;
   onClose: () => void;
+  audio?: AudioState;
+  onToggleMicrophone: () => void;
+  onInput: (id: string) => void;
+  onOutput: (id?: string) => void;
+  onPlayback: () => void;
+  onRefreshDevices: () => void;
 };
 
 export function MeetingRoom({ demoParticipants = [], live }: {
@@ -35,11 +43,22 @@ export function MeetingRoom({ demoParticipants = [], live }: {
   live?: LiveControls;
 }) {
   const [chatOpen, setChatOpen] = useState(true);
+  const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
   const chatId = useId();
   const controlsNoteId = useId();
+  const audioSettingsId = useId();
+  const microphoneStatusId = useId();
   const chatToggle = useRef<HTMLButtonElement>(null);
   const [microphone, sharing, invite, settings, leave] = futureControls;
-  const participants = live?.room.participants ?? demoParticipants.map((p) => ({ ...p, isCreator: false }));
+  const participants = live?.room.participants ?? demoParticipants.map((p) => ({
+    ...p, isCreator: false, microphone: false, speaking: false,
+  }));
+  const audio = live?.audio;
+  const audioDisabled = live?.busy || !!audio?.pending || live?.connectionStatus !== "Conectado";
+  const microphoneStatus = audio?.pending === "enable" ? "Solicitando acesso ao microfone…"
+    : audio?.pending === "disable" ? "Desativando microfone…"
+    : audio?.pending === "device" ? "Trocando dispositivo de áudio…"
+    : audio?.active ? "Microfone ativado" : "Microfone desativado";
 
   function renderControl(control: (typeof futureControls)[number], action?: () => void) {
     return (
@@ -88,14 +107,20 @@ export function MeetingRoom({ demoParticipants = [], live }: {
             </div>
             {participants.length > 0 ? (
               <ul aria-label="Participantes conectados" className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {participants.map(({ id, name, isCreator }) => (
-                  <li key={id} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-room-line bg-ink/60 p-2.5">
+                {participants.map(({ id, name, isCreator, microphone: micOn, speaking }) => (
+                  <li key={id} className={`flex min-w-0 items-center gap-2.5 rounded-xl border bg-ink/60 p-2.5 ${speaking ? "border-success" : "border-room-line"}`}>
                     <Avatar name={name} />
                     <div className="min-w-0">
                       <p className="[overflow-wrap:anywhere] text-sm font-medium">{name}</p>
                       {live && (id === live.room.selfId || isCreator) && (
                         <p className="text-sm text-room-muted">
                           {[id === live.room.selfId && "Você", isCreator && "Criador"].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
+                      {live && (
+                        <p className="flex items-center gap-1.5 text-sm text-room-muted">
+                          {micOn ? <Mic aria-hidden="true" className="size-4 shrink-0" /> : <MicOff aria-hidden="true" className="size-4 shrink-0" />}
+                          {speaking ? "Falando" : micOn ? "Microfone ligado" : "Microfone desligado"}
                         </p>
                       )}
                     </div>
@@ -110,6 +135,15 @@ export function MeetingRoom({ demoParticipants = [], live }: {
         </div>
       </main>
       <footer className="border-t border-room-line bg-room-panel/50 px-5 py-4">
+        {live && audio?.playbackBlocked && (
+          <div className="mx-auto mb-3 flex max-w-2xl flex-wrap items-center justify-center gap-3">
+            <p role="status" className="text-sm text-room-muted">O navegador bloqueou a reprodução automática.</p>
+            <Button onClick={live.onPlayback}>Habilitar áudio da reunião</Button>
+          </div>
+        )}
+        {live && audio && audioSettingsOpen && (
+          <AudioSettings id={audioSettingsId} audio={audio} disabled={audioDisabled} onInput={live.onInput} onOutput={live.onOutput} />
+        )}
         {live && (
           <div className="mx-auto mb-3 grid max-w-2xl gap-2 text-center">
             <p role="status" className="text-sm text-room-muted">{live.feedback || live.warning}</p>
@@ -123,7 +157,15 @@ export function MeetingRoom({ demoParticipants = [], live }: {
           </div>
         )}
         <div role="group" aria-label="Controles da reunião" className="mx-auto grid max-w-2xl grid-cols-3 gap-4 sm:grid-cols-6">
-          {renderControl(microphone)}
+          {live && audio ? (
+            <div className="flex min-w-0 flex-col items-center gap-1.5">
+              <IconButton label="Microfone" variant={audio.active ? "primary" : "secondary"} aria-pressed={audio.active}
+                aria-describedby={microphoneStatusId}
+                disabled={live.busy || !!audio.pending || (!audio.active && audioDisabled)} onClick={live.onToggleMicrophone}
+                icon={audio.active ? <Mic aria-hidden="true" className="size-5" /> : <MicOff aria-hidden="true" className="size-5" />} />
+              <span aria-hidden="true" className="text-center text-sm leading-tight text-room-muted">Microfone</span>
+            </div>
+          ) : renderControl(microphone)}
           {renderControl(sharing)}
           <div className="flex min-w-0 flex-col items-center gap-1.5">
             <IconButton
@@ -138,12 +180,27 @@ export function MeetingRoom({ demoParticipants = [], live }: {
             <span aria-hidden="true" className="text-sm leading-tight text-room-muted">Chat</span>
           </div>
           {renderControl(invite, live?.onCopy)}
-          {renderControl(settings)}
+          {live && audio ? (
+            <div className="flex min-w-0 flex-col items-center gap-1.5">
+              <IconButton label="Configurações de áudio" aria-expanded={audioSettingsOpen}
+                aria-controls={audioSettingsOpen ? audioSettingsId : undefined}
+                variant={audioSettingsOpen ? "primary" : "secondary"}
+                icon={<Settings aria-hidden="true" className="size-5" />}
+                onClick={() => {
+                  if (!audioSettingsOpen) live.onRefreshDevices();
+                  setAudioSettingsOpen(!audioSettingsOpen);
+                }} />
+              <span aria-hidden="true" className="text-center text-sm leading-tight text-room-muted">Configurações</span>
+            </div>
+          ) : renderControl(settings)}
           {renderControl(leave, live?.onLeave)}
         </div>
+        {live && audio && <p id={microphoneStatusId} role="status" aria-label="Estado do microfone" className="mt-3 text-center text-sm text-room-muted">
+          {microphoneStatus}{audio.message && ` · ${audio.message}`}
+        </p>}
         <p id={controlsNoteId} className="mt-3 text-center text-sm text-room-muted">
           {live
-            ? "Áudio, compartilhamento, configurações e envio de mensagens estão em desenvolvimento."
+            ? "Compartilhamento de tela e envio de mensagens estão em desenvolvimento."
             : "Áudio, compartilhamento, convites, configurações e saída indisponíveis nesta prévia."}
         </p>
       </footer>
