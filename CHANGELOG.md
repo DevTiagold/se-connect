@@ -2,6 +2,13 @@
 
 ## Não lançado
 
+### Etapa 04 — Reuniões e participantes no LiveKit
+
+- Criação pública de reuniões no LiveKit, convites copiáveis e entrada pelo link ou código com nome de exibição.
+- Sessão efêmera por sala, recuperação após atualização e presença em tempo real com indicação do criador e do próprio usuário.
+- Saída individual, encerramento confirmado pelo criador e mensagens em português para estados de conexão, lotação e indisponibilidade.
+- Testes isolados de API e componentes e cenários de navegador com LiveKit real. Microfone, webcam, tela e envio de mensagens continuam reservados às próximas etapas.
+
 ### Etapa 03.1 — LiveKit self-hosted
 
 - ADR da topologia de nó único e Docker Compose local com LiveKit Server, sinalização e transporte WebRTC.

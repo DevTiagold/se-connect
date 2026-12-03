@@ -2,25 +2,26 @@
 
 Os requisitos abaixo definem o MVP. Somente verificações já executadas na etapa correspondente podem sustentar o estado validado.
 
-| ID | Requisito | Critério de aceitação | Estado na Etapa 03.1 |
+| ID | Requisito | Critério de aceitação | Estado na Etapa 04 |
 | --- | --- | --- | --- |
-| RF-01 | Criar salas sem cadastro | A criação pública gera uma sala temporária distinta. | Pendente. Existe criação administrativa na PoC. |
-| RF-02 | Entrar apenas com o nome | Um convidado entra pelo convite sem conta ou instalação. | Pendente. |
-| RF-03 | Convidar por link | O link leva à sala correta e o servidor valida a admissão. | Validação sintática preservada. Admissão pendente. |
+| RF-01 | Criar salas sem cadastro | A criação pública gera uma sala temporária distinta. | Implementado. |
+| RF-02 | Entrar apenas com o nome | Um convidado entra pelo convite sem conta ou instalação. | Implementado. |
+| RF-03 | Convidar por link | O link leva à sala correta e o servidor valida a admissão. | Implementado, também por código na página inicial. |
 | RF-04 | Comunicar por áudio | Participantes autorizados conseguem conversar pelo navegador. | Pendente. |
 | RF-05 | Ativar e desativar microfone | A indicação acompanha a publicação efetiva de áudio. | Pendente. |
 | RF-06 | Selecionar dispositivos de áudio | É possível selecionar entrada e saída onde o navegador oferecer suporte. | Pendente. |
 | RF-07 | Compartilhar tela em alta resolução | Participantes autorizados conseguem ler texto da tela com estabilidade. | Pendente. |
 | RF-08 | Limitar a uma tela simultânea por sala | A autoridade de mídia impede uma segunda publicação mesmo em pedidos concorrentes. | Estratégia investigada. Homologação pendente. |
 | RF-09 | Trocar mensagens temporárias | As mensagens chegam apenas à sala autorizada e são descartadas. | Pendente. A PoC usa dados binários de teste. |
-| RF-10 | Exibir participantes | Entradas e saídas atualizam a lista da sala. | Base de eventos na PoC. Fluxo público pendente. |
-| RF-11 | Reconectar automaticamente | Após instabilidade, recuperar a autorização e o estado da própria sala. | Pendente. |
+| RF-10 | Exibir participantes | Entradas e saídas atualizam a lista da sala. | Implementado com eventos do LiveKit, contagem, avatares, criador e indicação do próprio usuário. |
+| RF-11 | Reconectar automaticamente | Após instabilidade, recuperar a autorização e o estado da própria sala. | Parcial. O SDK trata reconexões e a aplicação recupera sessões válidas ao atualizar. A homologação em redes instáveis segue pendente. |
 | RF-12 | Apresentar a página inicial | Marca, formulário acessível, idioma e validações locais. | Preservado. |
 | RF-13 | Exibir a prévia de pré-entrada | Formulário e controles futuros identificados em desenvolvimento. | Preservado. |
 | RF-14 | Exibir a prévia de reunião | Layout, painel de chat e participantes fictícios identificados. | Preservado. |
-| RF-15 | Permitir encerramento pelo criador | Operação autorizada desconecta todos e impede a recriação com JWT anterior. | PoC de exclusão administrativa. Autorização do criador pendente. |
+| RF-15 | Permitir encerramento pelo criador | Operação autorizada desconecta todos e impede a recriação com JWT anterior. | Implementado com confirmação, autorização do criador e exclusão no LiveKit. A análise avançada de credenciais renovadas segue pendente. |
 | RF-16 | Identificar quem está falando | A interface identifica o participante ativo por eventos de voz da sala. | Pendente. |
 | RF-17 | Exibir tela em tela cheia | O participante consegue abrir e fechar tela cheia pelo navegador. | Pendente. |
+| RF-18 | Sair individualmente | Remover a própria conexão e atualizar a presença sem encerrar a sala para os demais. | Implementado. |
 
 | ID | Requisito não funcional | Critério de aceitação |
 | --- | --- | --- |

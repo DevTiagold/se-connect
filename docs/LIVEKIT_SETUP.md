@@ -57,4 +57,10 @@ npm.cmd run infra:logs
 npm.cmd run infra:down
 ```
 
-A suíte abre três clientes em contextos Chromium separados em [127.0.0.1:3102/preview/livekit](http://127.0.0.1:3102/preview/livekit). Ela cria duas salas com IDs exclusivos, assina uma sessão para cada cliente, comprova recebimento de sinais de teste na sala correta, tenta reusar credenciais após excluir a sala e apaga somente as salas que criou. O teste de falha administrativa usa uma porta efêmera reservada. A suíte falha se a instalação real estiver desligada ou mal configurada. A prova de conceito não solicita câmera, microfone ou compartilhamento. Em caso de falha WebRTC, confira as portas e os candidatos ICE no diagnóstico do Chromium. O ambiente Linux do CI e o Docker Desktop no Windows exigem homologações próprias.
+Em [127.0.0.1:3000](http://127.0.0.1:3000), crie uma reunião e abra o convite em outro perfil ou janela privada no mesmo computador. A sessão e a credencial são emitidas na criação e no ingresso. Atualize a página para recuperar a sessão e teste a saída individual e o encerramento confirmado pelo criador. Os navegadores conectam ao WebSocket local na porta 7880. Os controles de captura e envio permanecem desabilitados nesta etapa.
+
+O teste de integração abre contextos Chromium separados em [127.0.0.1:3102](http://127.0.0.1:3102). Ele exercita a interface pública com as APIs administrativas e a sinalização reais. A prova de conceito complementa a suíte com troca bidirecional de sinais de teste via WebRTC e rejeição de token antigo após excluir uma sala. Os testes excluem suas próprias salas. O cenário de indisponibilidade da interface é executado no E2E de produção com um destino local sem a API LiveKit.
+
+Se o Compose indicar um contêiner saudável e a porta 7880 recusar conexão, confirme em `infra:status` que os mapeamentos incluem as portas do host. Compare o endereço de mídia em `.env.local` com o IPv4 atual do host e execute `infra:up` após atualizar o valor. Em falhas WebRTC, verifique os candidatos ICE no Chromium. O ambiente Linux do CI e o Docker Desktop no Windows têm configurações de rede próprias.
+
+O build de produção exige WSS para o navegador. Para a configuração local por loopback com WS, use `npm.cmd run dev`. Consulte a [estratégia futura de hospedagem](DEPLOYMENT.md) para HTTPS, WSS e topologia em VPS.

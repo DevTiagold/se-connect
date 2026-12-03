@@ -2,11 +2,11 @@
 
 O Next.js usa App Router, React e TypeScript estrito. Tailwind CSS, Geist e Lucide sustentam o [sistema de design](DESIGN_SYSTEM.md). A implantação inicial prevê um processo de coordenação do backend e um nó LiveKit, sem armazenamento permanente. O navegador conecta diretamente ao LiveKit para sinalização e WebRTC. Consulte o [ADR 0001](adr/0001-livekit-self-hosted-with-ephemeral-state.md).
 
-| Componente | Responsabilidade na Etapa 03.1 |
+| Componente | Responsabilidade na Etapa 04 |
 | --- | --- |
-| `src/app` e `src/components` | Marca, formulário público, prévias e mensagens de erro. Criação e admissão públicas estão indisponíveis. |
-| `src/server/rooms` | IDs aleatórios de 128 bits, erros e validações de requisição reutilizadas. |
-| `src/server/livekit` | Configuração, cliente administrativo, CRUD mínimo de salas, assinatura de sessões de teste, permissões e tokens. Módulos com segredos são protegidos por `server-only`. |
+| `src/app` e `src/components` | Página inicial, pré-entrada, sala pública, controles e mensagens de erro. A interface usa o SDK para conectar e acompanhar a presença. |
+| `src/server/rooms` | IDs aleatórios de 128 bits, validação das requisições e autoridade efêmera para criador, sessões e vagas pendentes. |
+| `src/server/livekit` | Configuração, administração de salas, assinatura de sessões e emissão de JWT com privilégios mínimos. Módulos com segredos usam `server-only`. |
 | `src/app/preview/livekit` | Cliente oficial e endpoint de token em desenvolvimento. Os eventos do SDK atualizam a lista de participantes. |
 | LiveKit Server | Estado temporário de sala, participantes, sinalização e transporte. |
 | Teste Playwright de integração | Processo confiável que cria e exclui salas de teste e provisiona sessões assinadas para contextos independentes. |
@@ -15,8 +15,8 @@ A infraestrutura fixa LiveKit Server **1.13.11**. O `livekit-server-sdk` **2.20.
 
 ## Coordenação temporária
 
-O LiveKit mantém em memória a sala, a presença conectada e os metadados do nó. A sessão de teste consiste em um cookie assinado de cinco minutos, provisionado fora do navegador, e o JWT dura até dois minutos. O backend valida a existência da sala antes da emissão. A consulta e a emissão são operações distintas. O controle de recriação depende da configuração do LiveKit e da proibição de reutilizar nomes de sala. Consulte o [ciclo de vida](ROOM_LIFECYCLE.md).
+O LiveKit mantém salas e conexões em memória. Um coordenador no processo Node.js é compartilhado pelos handlers da aplicação via `globalThis`. As operações sobre a mesma sala são serializadas. A capacidade considera participantes já conectados e credenciais pendentes com janela curta, e o LiveKit aplica o limite na conexão. O backend verifica o SID LiveKit correspondente antes de emitir credenciais. A autorização do criador vem do registro de criação no backend.
 
-A prova de conceito dispensa mapas globais, bloqueios distribuídos, polling e novos serviços. Chromium descarta os sinais de teste ao desconectar. O app mantém provisoriamente apenas a identidade do último remetente na interface de teste, em memória. A suíte exclui as salas que criou. Uma sala órfã expira pela configuração de ocupação.
+A interface lê a identidade local e os participantes remotos do SDK após conectar e atualiza a lista pelos eventos da sala. O coordenador usa consultas administrativas durante a admissão e uma reconciliação periódica dos SIDs para descartar registros expirados. A arquitetura exige uma única instância de coordenação. Consulte o [ciclo de vida](ROOM_LIFECYCLE.md).
 
-Na Etapa 04, a coordenação deverá ter ciclo de vida explícito em um processo único. Autorizações do criador, revogação, vagas pendentes e operações concorrentes deverão compartilhar a mesma autoridade. O Next.js ainda precisa demonstrar o compartilhamento dessa autoridade entre handlers antes que o código possa depender de exclusão mútua em memória.
+A suíte de integração exercita criação, admissão e encerramento em handlers distintos com o mesmo processo Next.js, usando navegadores independentes e o LiveKit real. A prova de conceito mantém cookies e permissões próprios para o transporte de dados de teste.

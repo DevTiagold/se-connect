@@ -4,8 +4,8 @@
 
 | Recurso | Uso e limites |
 | --- | --- |
-| `CreateRoom`, `ListRooms`, `DeleteRoom` | A administração cria salas explícitas com nome de 128 bits aleatórios, consulta pelo nome e exclui as salas de teste pelo ID. A exclusão desconecta os participantes. |
-| `ListParticipants`, `GetParticipant` | Consultas administrativas de diagnóstico. A presença do navegador usa eventos do SDK. |
+| `CreateRoom`, `ListRooms`, `DeleteRoom` | A administração cria salas explícitas com nome de 128 bits aleatórios, confirma seu SID e as exclui pelo ID. A exclusão desconecta os participantes. |
+| `ListParticipants`, `GetParticipant` | Consultas de admissão e diagnóstico. A presença do navegador usa eventos do SDK. |
 | `RemoveParticipant`, `UpdateParticipant` | Operações administrativas para expulsão ou atualização atômica das permissões do participante conectado. Na instalação self-hosted, tokens previamente emitidos continuam válidos até expirar. |
 | Metadados | Podem carregar informação transitória e visível conforme o recurso. A PoC evita usá-los para segredos, autoridade ou coordenação concorrente. |
 | Capacidade, `empty_timeout`, `departure_timeout` | 10 participantes configuráveis por sala na aplicação, 300 s para primeiro ingresso e 20 s após a saída do último participante. Capacidade representa conexões do LiveKit. |
@@ -17,7 +17,13 @@ Referências oficiais de [salas](https://docs.livekit.io/intro/basics/rooms-part
 
 Na prova de conceito, somente o processo de teste com o segredo da aplicação provisiona o cookie HttpOnly e SameSite=Lax. O cookie é isolado por contexto com duração efetiva de cinco minutos verificada no servidor. Cada sessão vincula sala, identidade aleatória e nome de teste. O backend recusa alterações e reutilização em outra sala e emite JWT de até 120 s, limitado à validade da sessão. Os clientes podem ingressar, inscrever-se e enviar dados de teste. A publicação de mídia e a administração são negadas. Um cookie assinado se mantém válido no prazo após reinício do Next.js com o mesmo segredo, desde que o LiveKit retenha a sala. Rotacionar o segredo invalida cookies da PoC. Reiniciar o LiveKit descarta salas e conexões.
 
-A Etapa 04 deverá vincular cada sessão a um registro efêmero revogável, com papel de criador atribuído na criação. Usar cookie HttpOnly e SameSite, com Secure sob HTTPS, e verificar sala, identidade e papel no backend. O link de convite carrega apenas o ID aleatório da sala. O nome é apenas de exibição. A coordenação do backend descartará seus registros no reinício. A estratégia precisa definir como encerrar ou reconciliar salas que ainda existirem no LiveKit após esse reinício.
+Na Etapa 04, o backend cria a sala no LiveKit antes de emitir a sessão do criador. Cada sessão pública usa cookie assinado HttpOnly e SameSite=Lax, com Secure sob HTTPS, isolado pelo caminho da sala e vinculado a um registro revogável em memória. A validade máxima da sessão é de 12 horas, limitada na prática pela existência da reunião. Atualizar a página reemite a credencial para a mesma identidade; nomes iguais podem pertencer a identidades distintas. Cada navegador usa uma sessão por sala, compartilhada entre abas. O link carrega somente o ID aleatório da sala.
+
+O limite padrão é de dez conexões. A admissão serializada conta conexões observadas administrativamente e reservas associadas a tokens iniciais de até 120 segundos. A saída pelo botão remove a conexão e revoga a sessão na aplicação. Se o criador usar **Sair**, a reunião continua enquanto houver participantes, e o papel de criador permanece associado à sessão revogada. Uma aba fechada preserva a sessão até que expire, para permitir o retorno durante a reunião. As reservas de credenciais recentes podem ocupar vagas até seu prazo terminar.
+
+O LiveKit remove uma sala vazia após 300 segundos sem primeiro ingresso, ou 20 segundos após a última saída. O backend descarta seus registros ao constatar a ausência da sala em uma requisição ou na reconciliação de SIDs feita a cada minuto. Encerramentos e expirações recentes deixam apenas o ID e o motivo por cinco minutos para informar quem abrir o convite novamente. Depois desse prazo, o convite aponta para uma sala desconhecida.
+
+Reiniciar o Next.js descarta os registros de autorização e impede retomada, admissão e emissão de novas credenciais nas salas anteriores. Se o LiveKit continuar em execução, conexões já estabelecidas podem seguir até a saída e a expiração nativa da sala. Reiniciar o LiveKit descarta conexões e salas, e o coordenador invalida registros cujos SIDs desaparecem. Após reinicialização completa, crie outra reunião e compartilhe um novo convite.
 
 ## Encerramento e tokens antigos
 
@@ -25,7 +31,9 @@ A prova de conceito verifica primeiro que um token legítimo permite conexão. C
 
 Na validação local com Docker Desktop no Windows e LiveKit 1.13.11, três clientes Chromium conectaram-se em duas salas e o par na primeira sala trocou dados WebRTC nos dois sentidos. A sinalização recusou o JWT adulterado com 401. Após `DeleteRoom`, o JWT efetivamente usado na primeira conexão permaneceu válido na verificação criptográfica e recebeu 404 ao tentar entrar. A sala não foi recriada e o terceiro cliente continuou conectado à outra sala.
 
-A solução proposta é desabilitar `auto_create`, reservar `roomCreate` para o backend, nunca reaproveitar identificadores de sala e serializar o encerramento com a admissão. O TTL curto limita o uso inicial, mas a expiração do JWT por si só não encerra uma conexão e o SDK pode receber tokens renovados. A Etapa 04 precisa exercitar separadamente reconexão automática, tokens renovados, encerramento concorrente e falha entre a atualização do estado da aplicação e a exclusão nativa.
+Na sala pública, apenas o criador pode iniciar a exclusão. O coordenador serializa essa operação com a admissão e bloqueia novas credenciais assim que inicia o encerramento. Se o resultado da exclusão ficar incerto, o estado de encerramento é mantido e a reconciliação tenta concluir a exclusão do mesmo SID. O Compose usa `auto_create: false` e os tokens de ingresso omitem `roomCreate`.
+
+A revogação da sessão da aplicação impede novas emissões para aquela sessão. Tokens LiveKit já emitidos ou renovados seguem as regras de validade do servidor self-hosted enquanto a sala existir. A cobertura da conexão em redes instáveis, da renovação de tokens e de falhas concorrentes em condições reais continua pendente da investigação avançada. O compartilhamento exclusivo depende de uma política adicional de publicação.
 
 ## Compartilhamento exclusivo
 
