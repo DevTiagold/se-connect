@@ -21,9 +21,20 @@ async function callLiveKit<T>(operation: () => Promise<T>) {
 export function liveKitRooms(config: LiveKitConfig) {
   const admin = liveKitAdmin(config);
   return {
-    create: () => callLiveKit(() => admin.createRoom({
-      name: createRoomId(), maxParticipants: config.capacity, emptyTimeout: 300, departureTimeout: 20,
+    create: (id = createRoomId()) => callLiveKit(() => admin.createRoom({
+      name: validateRoomId(id), maxParticipants: config.capacity, emptyTimeout: 300, departureTimeout: 20,
     })),
+    list: () => callLiveKit(() => admin.listRooms()),
+    participants: (id: string) => callLiveKit(() => admin.listParticipants(id)),
+    async disconnect(id: string, identity: string) {
+      await callLiveKit(async () => {
+        try {
+          await admin.removeParticipant(id, identity);
+        } catch (error) {
+          if ((error as { status?: number }).status !== 404) throw error;
+        }
+      });
+    },
     async find(id: string) {
       const room = validateRoomId(id);
       const [result] = await callLiveKit(() => admin.listRooms([room]));

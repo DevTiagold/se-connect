@@ -58,7 +58,6 @@ export function MeetingForm() {
       window.location.assign(roomPath(result.roomId));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível acessar a reunião.");
-    } finally {
       inFlight.current = false;
       setPending(undefined);
     }
@@ -85,7 +84,7 @@ export function MeetingForm() {
         />
         <Button type="submit" loading={pending === "create"} disabled={pending === "join"} className="min-h-12 w-full">
           <Plus aria-hidden="true" className="size-5 shrink-0" />
-          Criar reunião
+          {pending === "create" ? "Criando reunião…" : "Criar reunião"}
         </Button>
         <div className="flex items-center gap-3 text-sm font-medium text-muted">
           <span aria-hidden="true" className="h-px flex-1 bg-line" />
@@ -115,7 +114,7 @@ export function MeetingForm() {
           }}
         />
         <Button ref={joinButton} type="submit" variant="secondary" loading={pending === "join"} disabled={pending === "create"} className="min-h-12 w-full">
-          Participar de uma reunião
+          {pending === "join" ? "Entrando na reunião…" : "Participar de uma reunião"}
         </Button>
       </form>
       <div role="status">

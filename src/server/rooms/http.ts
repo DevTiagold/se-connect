@@ -1,7 +1,8 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { isRoomId, normalizeName, validateName } from "../../lib/meeting-entry";
+import { isRoomId, normalizeName, roomPath, validateName } from "../../lib/meeting-entry";
+import type { RoomConnection } from "../../lib/room-contract";
 import { roomErrors } from "../../lib/room-contract";
 import { RoomError } from "./errors";
 
@@ -9,7 +10,7 @@ const proofSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const credentialsSchema = z.object({ name: z.string().max(512).transform(normalizeName), proof: proofSchema });
 const actionSchema = z.discriminatedUnion("action", [
   credentialsSchema.extend({ action: z.literal("join") }),
-  z.object({ action: z.enum(["heartbeat", "leave", "close"]) }),
+  z.object({ action: z.enum(["resume", "leave", "close"]) }),
 ]);
 
 export const privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
@@ -21,6 +22,22 @@ export function roomIdOrThrow(id: string) {
 
 export function json(data: unknown, status?: number) {
   return NextResponse.json(data, { status, headers: privateHeaders });
+}
+
+export const meetingCookie = "seconnect_meeting";
+
+export function writeMeetingCookie(response: NextResponse, request: NextRequest, id: string, value: string, expires: Date) {
+  response.cookies.set(meetingCookie, value, {
+    path: roomPath(id), httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:", expires,
+  });
+  return response;
+}
+
+export function admissionResponse(request: NextRequest, admission: {
+  connection: RoomConnection; cookie: string; expiresAt: number;
+}, status = 200) {
+  return writeMeetingCookie(json(admission.connection, status), request, admission.connection.roomId,
+    admission.cookie, new Date(admission.expiresAt * 1_000));
 }
 
 export function errorResponse(error: unknown) {

@@ -1,0 +1,159 @@
+// @vitest-environment node
+import { randomBytes } from "node:crypto";
+import { TokenVerifier } from "livekit-server-sdk";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { POST as create } from "@/app/api/rooms/route";
+import { GET, POST } from "@/app/sala/[roomId]/api/route";
+
+vi.mock("server-only", () => ({}));
+
+const origin = "http://localhost:3000";
+const key = "unit-room-test";
+const secret = "a".repeat(32);
+const proof = () => randomBytes(32).toString("hex");
+const credentials = () => ({ name: "Pessoa de teste", proof: proof() });
+const rooms = new Map<string, { name: string; sid: string; maxParticipants: number }>();
+const fetchAdmin = vi.fn();
+
+function request(path: string, body?: object, cookie?: string) {
+  return new NextRequest(origin + path, body && {
+    method: "POST", headers: { origin, host: "localhost:3000", "content-type": "application/json", ...(cookie && { cookie }) },
+    body: JSON.stringify(body),
+  });
+}
+
+async function createRoom(body = credentials()) {
+  const response = await create(request("/api/rooms", body));
+  const result = await response.json();
+  const cookie = response.headers.get("set-cookie")?.split(";")[0];
+  return { response, result, cookie };
+}
+
+function action(id: string, body: object, cookie?: string) {
+  return POST(request("/sala/" + id + "/api", body, cookie), { params: Promise.resolve({ roomId: id }) });
+}
+
+beforeEach(() => {
+  rooms.clear();
+  vi.stubEnv("LIVEKIT_URL", "http://127.0.0.1:7880");
+  vi.stubEnv("NEXT_PUBLIC_LIVEKIT_URL", "ws://127.0.0.1:7880");
+  vi.stubEnv("LIVEKIT_API_KEY", key);
+  vi.stubEnv("LIVEKIT_API_SECRET", secret);
+  vi.stubEnv("SE_CONNECT_SESSION_SECRET", "b".repeat(32));
+  vi.stubEnv("SE_CONNECT_ROOM_CAPACITY", "2");
+  fetchAdmin.mockReset().mockImplementation(async (url: URL, options: RequestInit) => {
+    const { name, names, room, maxParticipants } = JSON.parse(String(options.body));
+    switch (url.pathname.split("/").at(-1)) {
+      case "CreateRoom": {
+        const created = { name, sid: "RM_" + name, maxParticipants };
+        rooms.set(name, created);
+        return Response.json(created);
+      }
+      case "ListRooms":
+        return Response.json({ rooms: [...rooms.values()].filter((entry) => !names || names.includes(entry.name)) });
+      case "ListParticipants":
+        return Response.json({ participants: [] });
+      case "RemoveParticipant":
+        return Response.json({});
+      case "DeleteRoom":
+        rooms.delete(room);
+        return Response.json({});
+      default:
+        throw new Error("Unexpected LiveKit operation");
+    }
+  });
+  vi.stubGlobal("fetch", fetchAdmin);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+it("cria uma sala uma única vez por solicitação e emite um JWT restrito e um cookie por sala", async () => {
+  const body = credentials();
+  const [first, second] = await Promise.all([createRoom(body), createRoom(body)]);
+  expect(first.response.status).toBe(201);
+  expect(first.result.roomId).toMatch(/^[a-f0-9]{32}$/);
+  expect(second.result).toMatchObject({ roomId: first.result.roomId, creatorId: first.result.creatorId });
+  expect(rooms.size).toBe(1);
+  expect(first.response.headers.get("cache-control")).toContain("no-store");
+  expect(first.response.headers.get("set-cookie")).toContain("Path=/sala/" + first.result.roomId);
+  expect(first.response.headers.get("set-cookie")).toContain("HttpOnly");
+  const claims = await new TokenVerifier(key, secret).verify(first.result.token);
+  expect(claims).toMatchObject({ sub: first.result.creatorId, name: body.name, video: {
+    room: first.result.roomId, roomJoin: true, canPublish: false, canPublishData: false, canSubscribe: false,
+  } });
+  expect(claims.video?.roomAdmin).not.toBe(true);
+});
+
+it("recusa a criação quando a administração falha e não entrega sessão", async () => {
+  fetchAdmin.mockRejectedValueOnce(new Error("Erro interno de teste"));
+  const result = await createRoom();
+  expect(result.response.status).toBe(503);
+  expect(result.result).toMatchObject({ error: "storage_unavailable" });
+  expect(result.cookie).toBeUndefined();
+});
+
+it("serializa vagas pendentes e restaura a identidade com nomes iguais", async () => {
+  const host = await createRoom();
+  const id = host.result.roomId;
+  const guestBody = { action: "join", ...credentials() };
+  const [first, second] = await Promise.all([
+    action(id, guestBody), action(id, { action: "join", ...credentials() }),
+  ]);
+  expect(first.status).toBe(200);
+  expect(second.status).toBe(409);
+  expect(await second.json()).toMatchObject({ error: "room_full" });
+  const guest = await first.json();
+  const cookie = first.headers.get("set-cookie")!.split(";")[0];
+  const resumed = await action(id, { action: "resume" }, cookie);
+  const principal = async (token: string) => (await new TokenVerifier(key, secret).verify(token)).sub;
+  expect(await principal(guest.token)).not.toBe(host.result.creatorId);
+  expect(await principal((await resumed.json()).token)).toBe(await principal(guest.token));
+  const foreign = await createRoom();
+  expect(await (await action(foreign.result.roomId, { action: "resume" }, cookie)).json()).toBeNull();
+  expect(await (await action(id, { action: "resume" }, cookie + "a")).json()).toBeNull();
+});
+
+it("restringe o encerramento ao criador e invalida a sessão de quem sai", async () => {
+  const host = await createRoom();
+  const id = host.result.roomId;
+  const joined = await action(id, { action: "join", ...credentials() });
+  const guestCookie = joined.headers.get("set-cookie")!.split(";")[0];
+  expect((await action(id, { action: "close" }, guestCookie)).status).toBe(403);
+  const left = await action(id, { action: "leave" }, guestCookie);
+  expect(left.status).toBe(200);
+  expect(left.headers.get("set-cookie")).toContain("Expires=Thu, 01 Jan 1970");
+  expect(await (await action(id, { action: "resume" }, guestCookie)).json()).toBeNull();
+  expect((await action(id, { action: "close" }, host.cookie)).status).toBe(200);
+  expect(rooms.has(id)).toBe(false);
+  const ended = await GET(request("/sala/" + id + "/api"), { params: Promise.resolve({ roomId: id }) });
+  expect(ended.status).toBe(410);
+  expect(await ended.json()).toMatchObject({ error: "room_closed" });
+});
+
+it("impede admissão após uma falha de encerramento e permite a retentativa do criador", async () => {
+  const host = await createRoom();
+  const id = host.result.roomId;
+  const reply = fetchAdmin.getMockImplementation()!;
+  fetchAdmin.mockImplementation(async (url: URL, options: RequestInit) => {
+    if (url.pathname.endsWith("/DeleteRoom")) throw new Error("Timeout de teste");
+    return reply(url, options);
+  });
+  expect((await action(id, { action: "close" }, host.cookie)).status).toBe(503);
+  expect((await action(id, { action: "join", ...credentials() })).status).toBe(503);
+  fetchAdmin.mockImplementation(reply);
+  expect((await action(id, { action: "close" }, host.cookie)).status).toBe(200);
+  expect(rooms.has(id)).toBe(false);
+});
+
+it("detecta a expiração nativa e impede recuperar a sessão da sala removida", async () => {
+  const host = await createRoom();
+  const id = host.result.roomId;
+  rooms.delete(id);
+  const response = await action(id, { action: "resume" }, host.cookie);
+  expect(response.status).toBe(410);
+  expect(await response.json()).toMatchObject({ error: "room_expired" });
+});

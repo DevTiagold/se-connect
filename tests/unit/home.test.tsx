@@ -58,7 +58,7 @@ it("normaliza os espaços e apresenta a indisponibilidade informada pelo servido
 
   expect(name).toHaveValue("Maria da Silva");
   expect(name).toBeValid();
-  expect(await screen.findByText(/durante a migração para o LiveKit/)).toBeVisible();
+  expect(await screen.findByText(/serviço de comunicação está temporariamente indisponível/)).toBeVisible();
   const [path, request] = fetchRoom.mock.calls[0];
   expect(path).toBe("/api/rooms");
   expect(JSON.parse(request.body)).toMatchObject({ name: "Maria da Silva", proof: expect.stringMatching(/^[a-f0-9]{64}$/) });
@@ -103,7 +103,7 @@ it.each([roomId, window.location.origin + "/sala/" + roomId])(
 
     expect(invite).toHaveValue(value.trim());
     expect(invite).toBeValid();
-    expect(await screen.findByText(/durante a migração para o LiveKit/)).toBeVisible();
+    expect(await screen.findByText(/serviço de comunicação está temporariamente indisponível/)).toBeVisible();
     const [path, request] = fetchRoom.mock.calls[0];
     expect(path).toBe("/sala/" + roomId + "/api");
     expect(JSON.parse(request.body)).toMatchObject({ action: "join", name: "Maria" });
@@ -118,6 +118,7 @@ it("bloqueia envios simultâneos e repete o mesmo identificador após falha recu
   const create = screen.getByRole("button", { name: "Criar reunião" });
   fireEvent.click(create);
   expect(create).toBeDisabled();
+  expect(create).toHaveAccessibleName("Criando reunião…");
   expect(screen.getByRole("button", { name: "Participar de uma reunião" })).toBeDisabled();
   fireEvent.submit(create.closest("form")!);
   expect(fetchRoom).toHaveBeenCalledTimes(1);
@@ -125,7 +126,7 @@ it("bloqueia envios simultâneos e repete o mesmo identificador após falha recu
   respond(new Response(JSON.stringify({ error: "storage_unavailable" }), { status: 503 }));
   expect(await screen.findByText(/temporariamente indisponível/)).toBeVisible();
   fireEvent.click(create);
-  await screen.findByText(/durante a migração para o LiveKit/);
+  await screen.findByText(/serviço de comunicação está temporariamente indisponível/);
   expect(fetchRoom).toHaveBeenCalledTimes(2);
   expect(fetchRoom.mock.calls[0][1].body).toBe(fetchRoom.mock.calls[1][1].body);
 });

@@ -1,11 +1,10 @@
 import type { NextRequest } from "next/server";
-import { RoomError } from "@/server/rooms/errors";
-import { errorResponse, readCreation } from "@/server/rooms/http";
+import { admissionResponse, errorResponse, readCreation } from "@/server/rooms/http";
+import { meetings } from "@/server/rooms/meetings";
 
 export async function POST(request: NextRequest) {
   try {
-    await readCreation(request);
-    return errorResponse(new RoomError("meeting_unavailable"));
+    return admissionResponse(request, await meetings.create(await readCreation(request)), 201);
   } catch (error) {
     return errorResponse(error);
   }

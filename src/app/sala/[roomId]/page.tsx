@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { RoomNotice } from "@/components/meeting/room-notice";
+import { RoomAccess } from "@/components/meeting/room-access";
 import { isRoomId } from "@/lib/meeting-entry";
 import { roomErrors } from "@/lib/room-contract";
 
@@ -10,6 +11,8 @@ export const metadata: Metadata = {
 };
 
 export default async function RoomPage({ params }: { params: Promise<{ roomId: string }> }) {
-  const valid = isRoomId((await params).roomId);
-  return <RoomNotice message={roomErrors[valid ? "meeting_unavailable" : "invalid_invite"][1]} />;
+  const { roomId } = await params;
+  return isRoomId(roomId)
+    ? <RoomAccess key={roomId} roomId={roomId} />
+    : <RoomNotice message={roomErrors.invalid_invite[1]} />;
 }

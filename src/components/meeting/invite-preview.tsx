@@ -8,9 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { normalizeName, validateName } from "@/lib/meeting-entry";
-import { requestProof, roomApi, roomRequest } from "@/lib/room-client";
+import { requestProof, roomApi, roomRequest, RoomRequestError } from "@/lib/room-client";
+import { isRoomEnded, type RoomConnection, type RoomErrorCode } from "@/lib/room-contract";
 
-export function InvitePreview({ roomId }: { roomId?: string }) {
+export function InvitePreview({ roomId, onAdmission, onRoomEnded }: {
+  roomId?: string;
+  onAdmission?: (connection: RoomConnection) => void;
+  onRoomEnded?: (code: RoomErrorCode) => void;
+}) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string>();
   const [feedback, setFeedback] = useState("");
@@ -21,7 +26,7 @@ export function InvitePreview({ roomId }: { roomId?: string }) {
 
   async function join(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!roomId || inFlight.current) return;
+    if (!roomId || !onAdmission || inFlight.current) return;
     const normalized = normalizeName(name);
     const validation = validateName(normalized);
     setName(normalized);
@@ -35,9 +40,9 @@ export function InvitePreview({ roomId }: { roomId?: string }) {
     setPending(true);
     try {
       if (submission.current?.name !== normalized) submission.current = { name: normalized, proof: requestProof() };
-      await roomRequest(roomApi(roomId), { action: "join", ...submission.current });
-      window.location.reload();
+      onAdmission(await roomRequest<RoomConnection>(roomApi(roomId), { action: "join", ...submission.current }));
     } catch (error) {
+      if (error instanceof RoomRequestError && isRoomEnded(error.code)) onRoomEnded?.(error.code);
       setFeedback(error instanceof Error ? error.message : "Não foi possível entrar na reunião.");
     } finally {
       inFlight.current = false;
@@ -85,7 +90,9 @@ export function InvitePreview({ roomId }: { roomId?: string }) {
               <p className="text-sm text-muted">Indicador indisponível</p>
             </div>
           </div>
-          <Button type="submit" form="invite-form" disabled={!roomId} loading={pending}>Participar agora</Button>
+          <Button type="submit" form="invite-form" disabled={!roomId} loading={pending}>
+            {pending ? "Entrando na reunião…" : "Participar agora"}
+          </Button>
           {feedback && <p role="status" className="text-sm font-medium text-danger">{feedback}</p>}
         </Card>
       </main>

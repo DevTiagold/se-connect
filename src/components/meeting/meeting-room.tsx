@@ -22,6 +22,7 @@ type LiveControls = {
   room: RoomView;
   feedback: string;
   warning: string;
+  connectionStatus: string;
   invite: string;
   busy: boolean;
   onCopy: () => void;
@@ -69,6 +70,7 @@ export function MeetingRoom({ demoParticipants = [], live }: {
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Sala de reunião</h1>
           {live?.room.isCreator && <Button variant="danger" disabled={live.busy} onClick={live.onClose}>Encerrar reunião</Button>}
         </div>
+        {live && <p role="status" aria-label="Estado da conexão" className="mb-4 text-sm text-room-muted">{live.connectionStatus}</p>}
         <div className="room-grid grid flex-1 gap-4" data-chat-open={chatOpen}>
           <section aria-label="Tela compartilhada" className="grid min-h-60 min-w-0 place-content-center justify-items-center gap-4 rounded-2xl border border-room-line bg-room-panel/40 p-5 text-center md:min-h-96">
             <span className="grid size-16 place-items-center rounded-2xl border border-room-line bg-room-panel text-room-muted">
@@ -85,7 +87,7 @@ export function MeetingRoom({ demoParticipants = [], live }: {
                 : demoParticipants.length > 0 && <Badge dark>Dados fictícios</Badge>}
             </div>
             {participants.length > 0 ? (
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              <ul aria-label="Participantes conectados" className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {participants.map(({ id, name, isCreator }) => (
                   <li key={id} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-room-line bg-ink/60 p-2.5">
                     <Avatar name={name} />

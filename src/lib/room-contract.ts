@@ -1,3 +1,10 @@
+export type RoomConnection = {
+  roomId: string;
+  creatorId: string;
+  token: string;
+  url: string;
+};
+
 export type RoomView = {
   roomId: string;
   selfId: string;
@@ -17,9 +24,13 @@ export const roomErrors = {
   room_expired: [410, "Esta sala expirou."],
   room_closed: [410, "Esta reunião foi encerrada."],
   rate_limited: [429, "Muitas solicitações. Aguarde um pouco e tente novamente."],
-  not_configured: [503, "O serviço de comunicação está sem configuração válida."],
-  meeting_unavailable: [503, "As reuniões estão temporariamente indisponíveis durante a migração para o LiveKit."],
+  not_configured: [503, "O serviço de comunicação está temporariamente indisponível. Tente novamente."],
+  meeting_unavailable: [503, "O serviço de comunicação está temporariamente indisponível. Tente novamente."],
   storage_unavailable: [503, "O serviço de salas está temporariamente indisponível. Tente novamente."],
 } as const;
 
 export type RoomErrorCode = keyof typeof roomErrors;
+
+export function isRoomEnded(code: string): code is "room_closed" | "room_expired" | "room_not_found" {
+  return code === "room_closed" || code === "room_expired" || code === "room_not_found";
+}
