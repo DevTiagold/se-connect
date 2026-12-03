@@ -2,6 +2,13 @@
 
 ## Não lançado
 
+### Etapa 05 — Áudio em tempo real
+
+- Publicação de microfone e reprodução remota no LiveKit, com captura sob escolha explícita e controles de áudio na sala.
+- Seleção de entrada e de saída conforme suporte do navegador, estados de permissão e tratamento de mudanças de dispositivos.
+- Indicadores de microfone e de voz por participante, com descarte da captura e da reprodução ao sair ou encerrar.
+- Cenários Chromium com dispositivos sintéticos, pacotes RTP e LiveKit real, além dos guias de áudio e de execução no Windows.
+
 ### Etapa 04 — Reuniões e participantes no LiveKit
 
 - Criação pública de reuniões no LiveKit, convites copiáveis e entrada pelo link ou código com nome de exibição.

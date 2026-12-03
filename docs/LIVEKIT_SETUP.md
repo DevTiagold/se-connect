@@ -57,7 +57,7 @@ npm.cmd run infra:logs
 npm.cmd run infra:down
 ```
 
-Em [127.0.0.1:3000](http://127.0.0.1:3000), crie uma reunião e abra o convite em outro perfil ou janela privada no mesmo computador. A sessão e a credencial são emitidas na criação e no ingresso. Atualize a página para recuperar a sessão e teste a saída individual e o encerramento confirmado pelo criador. Os navegadores conectam ao WebSocket local na porta 7880. Os controles de captura e envio permanecem desabilitados nesta etapa.
+Em [127.0.0.1:3000](http://127.0.0.1:3000), crie uma reunião e abra o convite em outro perfil ou janela privada no mesmo computador. A sessão e a credencial são emitidas na criação e no ingresso. Os navegadores conectam ao WebSocket local na porta 7880. Use o [guia de áudio](AUDIO.md) para validar captura, reprodução, saída individual e liberação dos dispositivos ao encerrar a reunião.
 
 O teste de integração abre contextos Chromium separados em [127.0.0.1:3102](http://127.0.0.1:3102). Ele exercita a interface pública com as APIs administrativas e a sinalização reais. A prova de conceito complementa a suíte com troca bidirecional de sinais de teste via WebRTC e rejeição de token antigo após excluir uma sala. Os testes excluem suas próprias salas. O cenário de indisponibilidade da interface é executado no E2E de produção com um destino local sem a API LiveKit.
 
