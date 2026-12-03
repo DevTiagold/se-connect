@@ -6,7 +6,7 @@
 | 02 | Identidade visual e interface inicial | Integrada à main |
 | 03 | Gerenciamento de salas com Upstash | Implementação histórica, substituída na branch de desenvolvimento |
 | 03.1 | LiveKit self-hosted, infraestrutura local e prova de conceito | Implementação em revisão e homologação |
-| 04 | Integração pública de salas, convites, sessões, presença e encerramento autorizado | Implementada na branch de desenvolvimento, à espera de homologação humana |
+| 04 | Integração pública de salas, convites, sessões, presença e encerramento autorizado | Integrada à main em `d8fdcf6` |
 | 05 | Áudio, microfone, seleção de dispositivos e identificação de quem está falando | Implementada em `feat/audio-communication`, baseada na Etapa 04 validada em `32733dd`. Homologação auditiva e dispositivos físicos pendentes. |
 | 06 | Compartilhamento de tela em alta resolução e tela cheia | Pendente |
 | 07 | Controle exclusivo de compartilhamento aplicado no servidor | Pendente |
