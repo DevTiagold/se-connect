@@ -13,13 +13,14 @@ import { isRoomEnded, type RoomConnection, type RoomErrorCode } from "@/lib/room
 
 export function InvitePreview({ roomId, onAdmission, onRoomEnded }: {
   roomId?: string;
-  onAdmission?: (connection: RoomConnection) => void;
+  onAdmission?: (connection: RoomConnection, enableMicrophone: boolean) => void;
   onRoomEnded?: (code: RoomErrorCode) => void;
 }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string>();
   const [feedback, setFeedback] = useState("");
   const [pending, setPending] = useState(false);
+  const [enableMicrophone, setEnableMicrophone] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const submission = useRef<{ name: string; proof: string } | null>(null);
@@ -40,7 +41,7 @@ export function InvitePreview({ roomId, onAdmission, onRoomEnded }: {
     setPending(true);
     try {
       if (submission.current?.name !== normalized) submission.current = { name: normalized, proof: requestProof() };
-      onAdmission(await roomRequest<RoomConnection>(roomApi(roomId), { action: "join", ...submission.current }));
+      onAdmission(await roomRequest<RoomConnection>(roomApi(roomId), { action: "join", ...submission.current }), enableMicrophone);
     } catch (error) {
       if (error instanceof RoomRequestError && isRoomEnded(error.code)) onRoomEnded?.(error.code);
       setFeedback(error instanceof Error ? error.message : "Não foi possível entrar na reunião.");
@@ -61,7 +62,7 @@ export function InvitePreview({ roomId, onAdmission, onRoomEnded }: {
               Você foi convidado!
             </h1>
             <p className="mt-2 text-base leading-relaxed text-muted">
-              {roomId ? "Informe seu nome para entrar na reunião. Os controles de áudio estão indisponíveis."
+              {roomId ? "Informe seu nome para entrar na reunião."
                 : "Nesta prévia, você pode digitar seu nome. A entrada na reunião e os controles de áudio estão indisponíveis."}
             </p>
           </div>
@@ -71,7 +72,14 @@ export function InvitePreview({ roomId, onAdmission, onRoomEnded }: {
               onChange={(event) => { setName(event.target.value); setError(undefined); setFeedback(""); }}
             />
           </form>
-          <div className="grid gap-4 rounded-2xl border border-line bg-canvas p-4">
+          {roomId ? (
+            <label className="flex min-h-11 items-center gap-3 rounded-2xl border border-line bg-canvas p-4 text-sm font-semibold">
+              <input type="checkbox" form="invite-form" checked={enableMicrophone} disabled={pending}
+                onChange={(event) => setEnableMicrophone(event.target.checked)}
+                className="focus-ring size-5 shrink-0 accent-brand" />
+              Ativar microfone ao entrar
+            </label>
+          ) : <div className="grid gap-4 rounded-2xl border border-line bg-canvas p-4">
             <div>
               <label htmlFor="preview-microphone" className="mb-2 flex items-center gap-2 text-sm font-semibold">
                 <MicOff aria-hidden="true" className="size-4 text-muted" />
@@ -89,7 +97,7 @@ export function InvitePreview({ roomId, onAdmission, onRoomEnded }: {
               <div aria-hidden="true" className="h-2 rounded-full bg-line" />
               <p className="text-sm text-muted">Indicador indisponível</p>
             </div>
-          </div>
+          </div>}
           <Button type="submit" form="invite-form" disabled={!roomId} loading={pending}>
             {pending ? "Entrando na reunião…" : "Participar agora"}
           </Button>

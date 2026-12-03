@@ -2,13 +2,18 @@
 
 import { ConnectionState, DisconnectReason, Room, RoomEvent } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
+import { MeetingAudio, voicePublishDefaults, type AudioState } from "@/lib/meeting-audio";
 import { roomPath } from "@/lib/meeting-entry";
 import { roomApi, roomRequest, RoomRequestError } from "@/lib/room-client";
 import { isRoomEnded, roomErrors, type RoomConnection, type RoomView } from "@/lib/room-contract";
 import { MeetingRoom } from "./meeting-room";
 import { RoomNotice } from "./room-notice";
 
-export function LiveMeeting({ connection, onRetry }: { connection: RoomConnection; onRetry: () => void }) {
+export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
+  connection: RoomConnection;
+  onRetry: () => void;
+  enableMicrophone?: boolean;
+}) {
   const { roomId, creatorId, url, token } = connection;
   const [view, setView] = useState<RoomView>();
   const [status, setStatus] = useState("Conectando…");
@@ -18,21 +23,34 @@ export function LiveMeeting({ connection, onRetry }: { connection: RoomConnectio
   const [warning, setWarning] = useState("");
   const [operation, setOperation] = useState<"leave" | "close">();
   const inFlight = useRef<"leave" | "close" | null>(null);
+  const [audio, setAudio] = useState<AudioState>();
+  const audioController = useRef<MeetingAudio>(null);
 
   useEffect(() => {
     const abort = new AbortController();
-    const client = new Room();
+    const client = new Room({ publishDefaults: voicePublishDefaults });
+    const media = new MeetingAudio(client, setAudio);
+    audioController.current = media;
     let connectedOnce = false;
 
     function sync() {
       if (abort.signal.aborted || client.state !== ConnectionState.Connected) return;
-      connectedOnce = true;
       const selfId = client.localParticipant.identity;
-      const participants = [client.localParticipant, ...client.remoteParticipants.values()].map(({ identity, name }) => ({
-        id: identity, name: name ?? "Participante", isCreator: identity === creatorId,
+      const participants = [client.localParticipant, ...client.remoteParticipants.values()].map((participant) => ({
+        id: participant.identity, name: participant.name ?? "Participante", isCreator: participant.identity === creatorId,
+        microphone: participant.isMicrophoneEnabled, speaking: participant.isMicrophoneEnabled && participant.isSpeaking,
       }));
       setView({ roomId, selfId, participants, isCreator: selfId === creatorId });
       setStatus("Conectado");
+    }
+
+    function connected() {
+      if (abort.signal.aborted) return;
+      const firstConnection = !connectedOnce;
+      connectedOnce = true;
+      media.connect();
+      sync();
+      if (firstConnection && enableMicrophone) void media.toggleMicrophone();
     }
 
     async function checkAfterDisconnect(message: string) {
@@ -46,11 +64,18 @@ export function LiveMeeting({ connection, onRetry }: { connection: RoomConnectio
       }
     }
 
-    client.on(RoomEvent.Connected, sync)
-      .on(RoomEvent.Reconnected, sync)
+    client.on(RoomEvent.Connected, connected)
+      .on(RoomEvent.Reconnected, connected)
       .on(RoomEvent.ParticipantConnected, sync)
       .on(RoomEvent.ParticipantDisconnected, sync)
       .on(RoomEvent.ParticipantNameChanged, sync)
+      .on(RoomEvent.TrackPublished, sync)
+      .on(RoomEvent.TrackUnpublished, sync)
+      .on(RoomEvent.LocalTrackPublished, sync)
+      .on(RoomEvent.LocalTrackUnpublished, sync)
+      .on(RoomEvent.TrackMuted, sync)
+      .on(RoomEvent.TrackUnmuted, sync)
+      .on(RoomEvent.ActiveSpeakersChanged, sync)
       .on(RoomEvent.ConnectionStateChanged, (state) => {
         if (state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting) {
           setStatus("Reconectando…");
@@ -58,6 +83,7 @@ export function LiveMeeting({ connection, onRetry }: { connection: RoomConnectio
         if (state === ConnectionState.Connected) sync();
       })
       .on(RoomEvent.Disconnected, (reason) => {
+        media.dispose();
         if (reason === DisconnectReason.ROOM_DELETED) {
           setNotice({ message: roomErrors.room_closed[1] });
         } else if (connectedOnce && !inFlight.current) {
@@ -78,10 +104,12 @@ export function LiveMeeting({ connection, onRetry }: { connection: RoomConnectio
 
     return () => {
       abort.abort();
+      media.dispose();
+      audioController.current = null;
       client.removeAllListeners();
       void client.disconnect().catch(() => {});
     };
-  }, [roomId, creatorId, url, token]);
+  }, [roomId, creatorId, url, token, enableMicrophone]);
 
   async function copyInvite() {
     const link = new URL(roomPath(roomId), window.location.origin).href;
@@ -102,10 +130,12 @@ export function LiveMeeting({ connection, onRetry }: { connection: RoomConnectio
     setFeedback("");
     try {
       await roomRequest(roomApi(roomId), { action });
+      audioController.current?.dispose();
       if (action === "leave") window.location.assign("/");
       else setNotice({ message: roomErrors.room_closed[1] });
     } catch (error) {
       if (error instanceof RoomRequestError && isRoomEnded(error.code)) {
+        audioController.current?.dispose();
         setNotice({ message: error.message });
       } else {
         setWarning(error instanceof RoomRequestError ? error.message : roomErrors.meeting_unavailable[1]);
@@ -120,6 +150,12 @@ export function LiveMeeting({ connection, onRetry }: { connection: RoomConnectio
   if (!view) return <RoomNotice message={status} />;
   return <MeetingRoom live={{
     room: view, connectionStatus: status, invite, feedback, busy: !!operation,
+    audio,
+    onToggleMicrophone: () => void audioController.current?.toggleMicrophone(),
+    onInput: (id) => void audioController.current?.setInput(id),
+    onOutput: (id) => void audioController.current?.setOutput(id),
+    onPlayback: () => void audioController.current?.startPlayback(),
+    onRefreshDevices: () => audioController.current?.refresh(),
     warning: operation === "leave" ? "Saindo da reunião…" : operation === "close" ? "Encerrando a reunião…" : warning,
     onCopy: () => void copyInvite(), onLeave: () => void finish("leave"), onClose: () => void finish("close"),
   }} />;

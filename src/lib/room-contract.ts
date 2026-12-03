@@ -9,7 +9,7 @@ export type RoomView = {
   roomId: string;
   selfId: string;
   isCreator: boolean;
-  participants: { id: string; name: string; isCreator: boolean }[];
+  participants: { id: string; name: string; isCreator: boolean; microphone: boolean; speaking: boolean }[];
 };
 
 export const roomErrors = {

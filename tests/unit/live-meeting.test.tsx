@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ConnectionState, DisconnectReason, RoomEvent } from "livekit-client";
+import { ConnectionState, DisconnectReason, RoomEvent, Track, TrackEvent } from "livekit-client";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LiveMeeting } from "@/components/meeting/live-meeting";
@@ -9,17 +9,28 @@ import { InvitePreview } from "@/components/meeting/invite-preview";
 const sdk = vi.hoisted(() => ({
   connect: vi.fn(),
   disconnect: vi.fn(),
+  capture: vi.fn(),
+  publish: vi.fn(),
+  unpublish: vi.fn(),
+  switchDevice: vi.fn(),
+  play: vi.fn(),
   room: undefined as unknown as EventEmitter & {
     state: ConnectionState;
-    remoteParticipants: Map<string, { identity: string; name: string }>;
+    canPlaybackAudio: boolean;
+    remoteParticipants: Map<string, {
+      identity: string; name: string; isMicrophoneEnabled?: boolean; isSpeaking?: boolean;
+    }>;
   },
 }));
 
 vi.mock("livekit-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("livekit-client")>();
-  return { ...actual, Room: class extends EventEmitter {
+  return { ...actual, createLocalAudioTrack: sdk.capture, Room: class extends EventEmitter {
     state = actual.ConnectionState.Disconnected;
-    localParticipant = { identity: "creator", name: "Pessoa de teste" };
+    localParticipant = { identity: "creator", name: "Pessoa de teste", publishTrack: sdk.publish, unpublishTrack: sdk.unpublish };
+    switchActiveDevice = sdk.switchDevice;
+    startAudio = sdk.play;
+    canPlaybackAudio = true;
     remoteParticipants = new Map();
     constructor() {
       super();
@@ -37,10 +48,20 @@ vi.mock("livekit-client", async (importOriginal) => {
 const roomId = "a".repeat(32);
 const admission = { roomId, creatorId: "creator", url: "ws://localhost:7880", token: "test-token" };
 const fetchRoom = vi.fn();
+const enumerate = vi.fn();
 
 beforeEach(() => {
   sdk.connect.mockReset().mockResolvedValue(undefined);
   sdk.disconnect.mockReset().mockResolvedValue(undefined);
+  sdk.capture.mockReset();
+  sdk.publish.mockReset().mockResolvedValue(undefined);
+  sdk.unpublish.mockReset().mockResolvedValue(undefined);
+  sdk.switchDevice.mockReset().mockResolvedValue(true);
+  sdk.play.mockReset().mockImplementation(async () => { sdk.room.canPlaybackAudio = true; });
+  enumerate.mockReset().mockResolvedValue([]);
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true, value: { getUserMedia: vi.fn(), enumerateDevices: enumerate },
+  });
   fetchRoom.mockReset().mockImplementation(async () => Response.json({ roomId }));
   vi.stubGlobal("fetch", fetchRoom);
 });
@@ -49,6 +70,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "clipboard");
+  Reflect.deleteProperty(navigator, "mediaDevices");
+  Reflect.deleteProperty(HTMLMediaElement.prototype, "setSinkId");
 });
 
 it("apresenta a conexão, mantém uma conexão em Strict Mode e atualiza a presença por eventos", async () => {
@@ -142,7 +165,122 @@ it("valida a pré-entrada, indica carregamento e exibe sala lotada", async () =>
   reply(Response.json({ error: "room_full" }, { status: 409 }));
   expect(await screen.findByText(/sala está lotada/)).toBeVisible();
   expect(onAdmission).not.toHaveBeenCalled();
+  const microphone = screen.getByRole("checkbox", { name: "Ativar microfone ao entrar" });
+  expect(microphone).not.toBeChecked();
+  fireEvent.click(microphone);
   fetchRoom.mockImplementationOnce(async () => Response.json(admission));
   fireEvent.click(join);
-  await waitFor(() => expect(onAdmission).toHaveBeenCalledWith(admission));
+  await waitFor(() => expect(onAdmission).toHaveBeenCalledWith(admission, true));
+});
+
+function testTrack() {
+  return Object.assign(new EventEmitter(), { stop: vi.fn(), restartTrack: vi.fn().mockResolvedValue(undefined) });
+}
+
+it("captura apenas por escolha, publica microfone e libera a captura ao desativar ou desmontar", async () => {
+  const track = testTrack();
+  const meeting = render(<LiveMeeting connection={admission} onRetry={vi.fn()} />);
+  const mic = await screen.findByRole("button", { name: "Microfone" });
+  expect(mic).toHaveAttribute("aria-pressed", "false");
+  expect(sdk.capture).not.toHaveBeenCalled();
+  let allow!: (track: ReturnType<typeof testTrack>) => void;
+  sdk.capture.mockImplementationOnce(() => new Promise((resolve) => { allow = resolve; }));
+  fireEvent.click(mic);
+  expect(mic).toBeDisabled();
+  expect(screen.getByRole("status", { name: "Estado do microfone" })).toHaveTextContent("Solicitando acesso");
+  allow(track);
+  await waitFor(() => expect(mic).toHaveAttribute("aria-pressed", "true"));
+  expect(sdk.capture).toHaveBeenCalledWith(expect.objectContaining({
+    echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+  }));
+  expect(sdk.publish).toHaveBeenCalledWith(track, { source: Track.Source.Microphone });
+  fireEvent.click(mic);
+  await waitFor(() => expect(mic).toBeEnabled());
+  expect(mic).toHaveAttribute("aria-pressed", "false");
+  expect(track.stop).toHaveBeenCalledOnce();
+  expect(sdk.unpublish).toHaveBeenCalledWith(track);
+  const nextTrack = testTrack();
+  sdk.capture.mockResolvedValueOnce(nextTrack);
+  fireEvent.click(mic);
+  await waitFor(() => expect(mic).toHaveAttribute("aria-pressed", "true"));
+  meeting.unmount();
+  expect(nextTrack.stop).toHaveBeenCalledOnce();
+  expect(nextTrack.listenerCount(TrackEvent.Ended)).toBe(0);
+});
+
+it("descarta uma captura autorizada após desmontar a reunião", async () => {
+  const meeting = render(<LiveMeeting connection={admission} onRetry={vi.fn()} />);
+  let allow!: (track: ReturnType<typeof testTrack>) => void;
+  sdk.capture.mockImplementationOnce(() => new Promise((resolve) => { allow = resolve; }));
+  fireEvent.click(await screen.findByRole("button", { name: "Microfone" }));
+  meeting.unmount();
+  const track = testTrack();
+  await act(async () => allow(track));
+  expect(track.stop).toHaveBeenCalledOnce();
+  expect(sdk.publish).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["NotAllowedError", /Permissão de microfone negada/],
+  ["NotFoundError", /Nenhum microfone encontrado/],
+  ["NotReadableError", /microfone está ocupado ou indisponível/],
+])("mostra a falha %s e mantém a conexão", async (error, expected) => {
+  sdk.capture.mockRejectedValueOnce(new DOMException("Falha de teste", error));
+  render(<LiveMeeting connection={admission} onRetry={vi.fn()} enableMicrophone />);
+  await waitFor(() => expect(screen.getByRole("status", { name: "Estado do microfone" })).toHaveTextContent(expected));
+  expect(screen.getByRole("status", { name: "Estado da conexão" })).toHaveTextContent("Conectado");
+  expect(screen.getByRole("button", { name: "Microfone" })).toHaveAttribute("aria-pressed", "false");
+});
+
+it("seleciona entrada e saída e desativa a captura se a entrada se desconectar", async () => {
+  Object.defineProperty(HTMLMediaElement.prototype, "setSinkId", { configurable: true, value: vi.fn() });
+  enumerate.mockResolvedValue([
+    { kind: "audioinput", deviceId: "headset-in", label: "Headset de teste" },
+    { kind: "audiooutput", deviceId: "headset-out", label: "Fones de teste" },
+  ]);
+  const track = testTrack();
+  sdk.capture.mockResolvedValueOnce(track);
+  render(<LiveMeeting connection={admission} onRetry={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Configurações de áudio" }));
+  await screen.findByRole("option", { name: "Headset de teste" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Microfone" }), { target: { value: "headset-in" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Saída de áudio" }), { target: { value: "headset-out" } });
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Saída de áudio" })).toHaveValue("headset-out"));
+  expect(sdk.switchDevice).toHaveBeenCalledWith("audiooutput", "headset-out");
+  fireEvent.click(screen.getByRole("button", { name: "Microfone" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Microfone" })).toHaveAttribute("aria-pressed", "true"));
+  expect(sdk.capture).toHaveBeenCalledWith(expect.objectContaining({ deviceId: { exact: "headset-in" } }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Microfone" }), { target: { value: "" } });
+  await waitFor(() => expect(track.restartTrack).toHaveBeenCalledWith(expect.objectContaining({ deviceId: undefined })));
+  fireEvent.change(screen.getByRole("combobox", { name: "Microfone" }), { target: { value: "headset-in" } });
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Microfone" })).toHaveValue("headset-in"));
+  enumerate.mockResolvedValue([]);
+  act(() => { sdk.room.emit(RoomEvent.MediaDevicesChanged); });
+  await waitFor(() => expect(track.stop).toHaveBeenCalled());
+  await waitFor(() => expect(sdk.switchDevice).toHaveBeenCalledWith("audiooutput", ""));
+  expect(screen.getByRole("button", { name: "Microfone" })).toHaveAttribute("aria-pressed", "false");
+});
+
+it("anexa cada áudio remoto uma vez, indica falantes e remove o elemento na saída", async () => {
+  render(<LiveMeeting connection={admission} onRetry={vi.fn()} />);
+  await screen.findByRole("status", { name: "Estado da conexão" });
+  const guest = { identity: "guest", name: "Convidado de teste", isMicrophoneEnabled: true, isSpeaking: true };
+  const publication = { trackSid: "audio", source: Track.Source.Microphone, isDesired: false, setSubscribed: vi.fn() };
+  const track = { kind: Track.Kind.Audio, attach: vi.fn(() => document.createElement("audio")), detach: vi.fn() };
+  act(() => {
+    sdk.room.remoteParticipants.set("guest", guest);
+    sdk.room.emit(RoomEvent.TrackPublished, publication, guest);
+    sdk.room.canPlaybackAudio = false;
+    sdk.room.emit(RoomEvent.TrackSubscribed, track, publication, guest);
+    sdk.room.emit(RoomEvent.TrackSubscribed, track, publication, guest);
+    sdk.room.emit(RoomEvent.ActiveSpeakersChanged, [guest]);
+  });
+  expect(publication.setSubscribed).toHaveBeenCalledWith(true);
+  expect(track.attach).toHaveBeenCalledOnce();
+  expect(screen.getByText("Falando")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Habilitar áudio da reunião" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Habilitar áudio da reunião" })).not.toBeInTheDocument());
+  act(() => { sdk.room.emit(RoomEvent.TrackUnsubscribed, track, publication, guest); });
+  expect(track.detach).toHaveBeenCalledOnce();
+  expect(document.querySelector("audio[data-remote-audio]")).toBeNull();
 });
