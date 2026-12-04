@@ -97,6 +97,21 @@ it("recusa a criação quando a administração falha e não entrega sessão", a
   expect(result.cookie).toBeUndefined();
 });
 
+it.each([
+  ["development", "ws://127.0.0.1:7880", true],
+  ["development", "wss://rtc.example.test", false],
+  ["production", "wss://localhost:7880", false],
+] as const)("restringe a credencial de tela em %s com sinalização %s", async (env, url, allowed) => {
+  vi.stubEnv("NODE_ENV", env);
+  vi.stubEnv("NEXT_PUBLIC_LIVEKIT_URL", url);
+  const room = await createRoom();
+  expect(room.response.status).toBe(201);
+  expect(room.result.screenSharing).toBe(allowed);
+  const claims = await new TokenVerifier(key, secret).verify(room.result.token);
+  expect(claims.video?.canPublishSources).toEqual(allowed ? ["microphone", "screen_share"] : ["microphone"]);
+  expect(claims.video?.canPublishData).toBe(false);
+});
+
 it("serializa vagas pendentes e restaura a identidade com nomes iguais", async () => {
   const host = await createRoom();
   const id = host.result.roomId;

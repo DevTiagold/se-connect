@@ -22,7 +22,8 @@ export function readLiveKitConfig(env: Readonly<Record<string, string | undefine
     secret === sessionSecret || !Number.isInteger(capacity) || capacity < 1 || capacity > 100) {
     throw new RoomError("not_configured");
   }
-  return { backendUrl: backend.origin, browserUrl: browser.origin, key, secret, sessionSecret, capacity };
+  const screenSharing = env.NODE_ENV === "development" && isLoopback(browser) && isLoopback(backend);
+  return { backendUrl: backend.origin, browserUrl: browser.origin, key, secret, sessionSecret, capacity, screenSharing };
 }
 
 export type LiveKitConfig = ReturnType<typeof readLiveKitConfig>;

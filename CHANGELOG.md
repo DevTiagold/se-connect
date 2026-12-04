@@ -2,6 +2,13 @@
 
 ## Não lançado
 
+### Etapa 06 — Compartilhamento de tela
+
+- Captura experimental de monitor, janela ou aba pelo seletor nativo, com publicação de tela no LiveKit local e continuidade de áudio.
+- Área central de apresentação, indicação de apresentador, painel de participantes recolhível e tela cheia com ampliação alternativa.
+- Quatro perfis de captura, adaptação por camada e métricas reais de apresentação no ambiente de desenvolvimento.
+- Testes de transporte com vídeo sintético e LiveKit real. Compartilhamento exclusivo continua previsto para a Etapa 07.
+
 ### Etapa 05 — Áudio em tempo real
 
 - Publicação de microfone e reprodução remota no LiveKit, com captura sob escolha explícita e controles de áudio na sala.

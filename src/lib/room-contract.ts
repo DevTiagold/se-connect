@@ -3,6 +3,7 @@ export type RoomConnection = {
   creatorId: string;
   token: string;
   url: string;
+  screenSharing?: boolean;
 };
 
 export type RoomView = {

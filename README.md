@@ -2,6 +2,8 @@
 
 O Se Connect é uma plataforma de reuniões temporárias pelo navegador, sem contas. Crie uma sala no LiveKit self-hosted e convide participantes por link ou código. A sala exibe quem está conectado e quem está falando. O microfone começa desligado, com opção de ativá-lo na pré-entrada ou durante a reunião.
 
+Em desenvolvimento local, a sala também oferece compartilhamento experimental de tela. Selecione **Qualidade da tela** e use **Compartilhar tela** para escolher uma origem no navegador. Quem recebe pode abrir a apresentação em tela cheia. [Guia de compartilhamento](docs/SCREEN_SHARING.md).
+
 ## Pré-requisitos no Windows
 
 - Git, Node.js 24 LTS a partir de 24.15.0 e npm 11.
@@ -51,7 +53,7 @@ As prévias [de pré-entrada](http://127.0.0.1:3000/preview/pre-entry) e [de reu
 | `npx.cmd playwright install chromium` | Chromium para os testes de navegador. |
 | `npm.cmd run test:e2e` | Página inicial, validações públicas, comunicação indisponível e exclusão de prévias, com o build na porta 3100. |
 | `npm.cmd run test:visual` | Layouts em seis larguras e capturas em `artifacts/visual/`, com Next.js na porta 3101. |
-| `npm.cmd run test:integration` | Salas reais, mídia de voz sintética, estatísticas RTP e ciclo de vida em Chromium. Usa LiveKit real em 7880 e Next.js em 3102. |
+| `npm.cmd run test:integration` | Salas reais, sinais sintéticos de voz e tela, estatísticas RTP e ciclo de vida em Chromium. Usa LiveKit real em 7880 e Next.js em 3102. |
 | `npm.cmd audit` | Auditoria das dependências npm. |
 
 Após `npm.cmd ci`, execute lint, tipos e testes unitários. Instale o Chromium antes das suítes de navegador. Pare o servidor de desenvolvimento para que elas possam iniciar suas instâncias do Next.js, mantenha o LiveKit ativo durante a integração e rode o build antes de `test:e2e`. Execute as suítes de navegador sequencialmente. O GitHub Actions roda a validação e a integração em jobs separados.
@@ -67,6 +69,7 @@ Após `npm.cmd ci`, execute lint, tipos e testes unitários. Instale o Chromium 
 | LiveKit indisponível ou mudança de IPv4 | Confira `infra:status`, atualize `SE_CONNECT_LIVEKIT_ICE_IP` em `.env.local` se o endereço mudou e execute `infra:up`. |
 | Microfone indisponível ou acesso negado | Confira o dispositivo no Windows e a permissão do site no navegador. Na sala, abra **Configurações de áudio** para selecionar outra entrada. |
 | Áudio remoto bloqueado | Clique em **Habilitar áudio da reunião** quando o navegador bloquear a reprodução. |
+| Captura de tela indisponível ou com baixa nitidez | Use o endereço local com `npm.cmd run dev`. Confirme a origem no seletor nativo e escolha um perfil adequado. As métricas da apresentação mostram a resolução observada. |
 
 Consulte o [guia de execução local](docs/EXECUCAO_LOCAL.md), a [configuração do LiveKit](docs/LIVEKIT_SETUP.md) e o [guia de áudio](docs/AUDIO.md).
 
