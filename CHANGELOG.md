@@ -8,6 +8,7 @@
 - Envio de texto por Enter, quebra de linha com Shift + Enter, rolagem automática e preservação do rascunho durante reconexões temporárias.
 - Dados confiáveis do LiveKit com autoria da conexão, limites de tamanho e frequência e histórico em memória por aba.
 - Testes de chat entre participantes, isolamento, ordenação, duplicidade, autoria, reconexão e uso simultâneo com áudio e apresentação.
+- Correção da recarga de código em desenvolvimento para emitir permissões atualizadas no JWT, preservando salas e sessões registradas.
 
 ### Etapa 07.1 — Resolução e fluidez da transmissão
 

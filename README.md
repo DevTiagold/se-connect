@@ -71,6 +71,7 @@ Após `npm.cmd ci`, execute lint, tipos e testes unitários. Instale o Chromium 
 | LiveKit indisponível ou mudança de IPv4 | Confira `infra:status`, atualize `SE_CONNECT_LIVEKIT_ICE_IP` em `.env.local` se o endereço mudou e execute `infra:up`. |
 | Microfone indisponível ou acesso negado | Confira o dispositivo no Windows e a permissão do site no navegador. Na sala, abra **Configurações de áudio** para selecionar outra entrada. |
 | Áudio remoto bloqueado | Clique em **Habilitar áudio da reunião** quando o navegador bloquear a reprodução. |
+| Chat indisponível em uma conexão aberta antes da Etapa 08 | Abra a reunião com o código atualizado e recarregue a página para solicitar um JWT de ingresso atualizado. O histórico temporário daquela aba é descartado ao recarregar. |
 | Captura de tela indisponível ou com baixa nitidez | Use o endereço local com `npm.cmd run dev`. Confirme a origem no seletor nativo e escolha um perfil adequado. As métricas da apresentação mostram a resolução observada. |
 
 Consulte o [guia de execução local](docs/EXECUCAO_LOCAL.md), a [configuração do LiveKit](docs/LIVEKIT_SETUP.md) e o [guia de áudio](docs/AUDIO.md).
