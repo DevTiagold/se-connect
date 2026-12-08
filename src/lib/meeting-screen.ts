@@ -1,5 +1,5 @@
 import {
-  ConnectionState, RoomEvent, Track, TrackEvent, VideoPreset,
+  ConnectionState, RoomEvent, ScreenSharePresets, Track, TrackEvent, VideoPreset,
   type LocalTrack, type RemoteTrackPublication, type Room, type ScreenShareCaptureOptions, type TrackPublishOptions,
 } from "livekit-client";
 import { requestProof } from "./room-client";
@@ -177,10 +177,14 @@ export class MeetingScreen {
     this.update({ pending: true, ready: false, operation: "starting", message: "" });
     let video: LocalTrack | undefined;
     try {
+      const limits: MediaTrackConstraints & ScreenShareCaptureOptions["video"] = {
+        width: { max: profile.width }, height: { max: profile.height }, frameRate: { max: profile.fps },
+      };
       // This runs directly from the second click, before any asynchronous permission request.
       const tracks = await this.room.localParticipant.createScreenTracks({
         audio: false, systemAudio: "exclude", selfBrowserSurface: "exclude", contentHint: profile.contentHint,
-        resolution: { width: profile.width, height: profile.height, frameRate: profile.fps },
+        // The SDK's nonzero resolution preset overwrites width and height with ideal constraints.
+        resolution: ScreenSharePresets.original.resolution, video: limits,
       });
       video = tracks.find((track) => track.kind === Track.Kind.Video);
       for (const track of tracks) if (track !== video) track.stop();

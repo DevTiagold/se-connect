@@ -75,7 +75,8 @@ it("publica somente o vídeo sob escolha explícita e aplica o perfil selecionad
   expect(localParticipant.createScreenTracks).not.toHaveBeenCalled();
   await sharing.toggle();
   expect(localParticipant.createScreenTracks).toHaveBeenCalledWith(expect.objectContaining({
-    audio: false, contentHint: "detail", resolution: { width: 3840, height: 2160, frameRate: 30 },
+    audio: false, contentHint: "detail",
+    video: { width: { max: 3840 }, height: { max: 2160 }, frameRate: { max: 30 } },
   }));
   expect(unintendedAudio.stop).toHaveBeenCalledOnce();
   expect(localParticipant.publishTrack).toHaveBeenCalledWith(capture, expect.objectContaining({
@@ -103,7 +104,8 @@ it.each([
   await reserve();
   await sharing.toggle();
   expect(localParticipant.createScreenTracks).toHaveBeenCalledWith(expect.objectContaining({
-    contentHint: hint, resolution: { width, height, frameRate: fps },
+    contentHint: hint, resolution: expect.objectContaining({ width: 0, height: 0 }),
+    video: { width: { max: width }, height: { max: height }, frameRate: { max: fps } },
   }));
   expect(localParticipant.publishTrack).toHaveBeenCalledWith(capture, expect.objectContaining({
     degradationPreference: degradation,
