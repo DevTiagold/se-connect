@@ -11,7 +11,9 @@
 | `POST /sala/[roomId]/api` | `{ "action": "leave" }` | 200 e `{ "roomId": "..." }`. Remove a conexão individual, revoga a sessão da aplicação e expira o cookie. |
 | `POST /sala/[roomId]/api` | `{ "action": "close" }` | 200 e `{ "roomId": "..." }`. Exige a sessão do criador, exclui a sala no LiveKit e expira o cookie do solicitante. |
 
-Uma credencial contém `{ "roomId", "creatorId", "token", "url", "screenSharing" }`. O token autoriza ingresso, inscrição e publicação de `microphone` na sala indicada, com validade inicial de até 120 segundos. Quando `screenSharing` for verdadeiro, inclui a fonte experimental `screen_share` em desenvolvimento local. O navegador solicita autorização ao iniciar cada captura de tela. O convite compartilhável contém apenas a origem da aplicação e `/sala/[roomId]`. O cookie assinado `seconnect_meeting` tem o caminho da sala, atributos HttpOnly e SameSite=Lax, e Secure em HTTPS.
+Uma credencial contém `{ "roomId", "creatorId", "token", "url", "screenSharing" }`. O token autoriza ingresso, inscrição e publicação de `microphone` na sala indicada, com validade inicial de até 120 segundos. `screenSharing` indica se a sala oferece o fluxo experimental de autorização temporária para tela. O navegador solicita autorização ao iniciar cada captura. O convite contém apenas a origem da aplicação e `/sala/[roomId]`. O cookie assinado `seconnect_meeting` tem o caminho da sala, atributos HttpOnly e SameSite=Lax, e Secure em HTTPS.
+
+As operações `screen-status`, `screen-reserve`, `screen-publish` e `screen-release` usam o mesmo POST e exigem sessão da sala. As três mutações recebem o identificador de tentativa `attempt`. Veja o [contrato de apresentação](EXCLUSIVE_SCREEN_SHARING.md).
 
 Os POSTs exigem JSON de até 4 KiB e `Origin` igual à origem da aplicação. Quando presente, `Sec-Fetch-Site` precisa indicar `same-origin`. Nomes são normalizados e limitados a 60 caracteres. O `roomId` tem 32 caracteres hexadecimais minúsculos. O navegador gera um `proof` aleatório de 64 caracteres hexadecimais para repetir a mesma solicitação de criação ou entrada por até cinco minutos. Mantenha esse valor junto à solicitação que o originou.
 

@@ -2,12 +2,12 @@
 
 O Se Connect é uma plataforma de reuniões temporárias pelo navegador, sem contas. Crie uma sala no LiveKit self-hosted e convide participantes por link ou código. A sala exibe quem está conectado e quem está falando. O microfone começa desligado, com opção de ativá-lo na pré-entrada ou durante a reunião.
 
-Em desenvolvimento local, a sala também oferece compartilhamento experimental de tela. Selecione **Qualidade da tela** e use **Compartilhar tela** para escolher uma origem no navegador. Quem recebe pode abrir a apresentação em tela cheia. [Guia de compartilhamento](docs/SCREEN_SHARING.md).
+Em desenvolvimento local, a sala também oferece compartilhamento experimental de tela. Selecione **Qualidade da tela**, use **Compartilhar tela** para reservar a apresentação e **Selecionar tela** para escolher a origem no navegador. Os demais participantes acompanham o estado da apresentação e podem abrir o vídeo em tela cheia. [Guia de compartilhamento](docs/SCREEN_SHARING.md) · [Controle de apresentação e seus limites](docs/EXCLUSIVE_SCREEN_SHARING.md).
 
 ## Pré-requisitos no Windows
 
 - Git, Node.js 24 LTS a partir de 24.15.0 e npm 11.
-- Docker Desktop em execução com contêineres Linux e Docker Compose v2.
+- Docker Desktop em execução com contêineres Linux e o subcomando `docker compose`. Os comandos foram validados no Windows com Docker Compose 5.8.1.
 - Arquivo `.env.local` com credenciais locais próprias e o IPv4 de mídia atual do computador. Siga o [passo a passo do LiveKit](docs/LIVEKIT_SETUP.md).
 
 ## Primeira instalação

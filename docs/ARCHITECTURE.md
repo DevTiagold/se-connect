@@ -2,12 +2,13 @@
 
 O Next.js usa App Router, React e TypeScript estrito. Tailwind CSS, Geist e Lucide sustentam o [sistema de design](DESIGN_SYSTEM.md). A implantação inicial prevê um processo de coordenação do backend e um nó LiveKit, sem armazenamento permanente. O navegador conecta diretamente ao LiveKit para sinalização e WebRTC. Consulte o [ADR 0001](adr/0001-livekit-self-hosted-with-ephemeral-state.md).
 
-| Componente | Responsabilidade na Etapa 06 |
+| Componente | Responsabilidade na Etapa 07 |
 | --- | --- |
 | `src/app` e `src/components` | Página inicial, pré-entrada, sala pública, controles de áudio e mensagens de erro. A interface acompanha presença, microfone e atividade de voz. |
 | `src/lib/meeting-audio.ts` | Captura explícita, publicação, inscrição nas tracks remotas de microfone, seleção de dispositivos e limpeza da mídia na conexão existente. |
-| `src/lib/meeting-screen.ts` | Captura local de tela, perfis, publicação VP8 e assinatura da apresentação selecionada na conexão de reunião. |
+| `src/lib/meeting-screen.ts` | Coordenação do fluxo de captura, perfis, publicação VP8 e inscrição na apresentação indicada pelo backend. |
 | `src/server/rooms` | IDs aleatórios de 128 bits, validação das requisições e autoridade efêmera para criador, sessões e vagas pendentes. |
+| `src/server/rooms/presentation.ts` | Reserva por conexão e sala, autorização temporária de tela e verificação administrativa da liberação. Opera dentro da serialização existente. |
 | `src/server/livekit` | Configuração, administração de salas, assinatura de sessões e emissão de JWT com privilégios mínimos. Módulos com segredos usam `server-only`. |
 | `src/app/preview/livekit` | Cliente oficial e endpoint de token em desenvolvimento. Os eventos do SDK atualizam a lista de participantes. |
 | LiveKit Server | Estado temporário de sala, participantes, sinalização e transporte. |
@@ -23,4 +24,4 @@ A interface lê a identidade local e os participantes remotos do SDK após conec
 
 A suíte de integração exercita criação, admissão e encerramento em handlers distintos com o mesmo processo Next.js, usando navegadores independentes e o LiveKit real. A prova de conceito mantém cookies e permissões próprios para o transporte de dados de teste.
 
-As credenciais permitem inscrição na sala e publicação de microfone. Em desenvolvimento com endpoints LiveKit em loopback, elas incluem a fonte experimental de tela. O navegador publica voz em Opus e associa cada track remota de áudio a um participante. O vídeo de tela usa VP8, simulcast, Adaptive Stream e Dynacast na mesma conexão. Consulte o [guia de áudio](AUDIO.md) e o [guia de tela](SCREEN_SHARING.md).
+As credenciais de ingresso permitem inscrição na sala e publicação de microfone. Em desenvolvimento com endpoints LiveKit em loopback, o backend pode adicionar a fonte experimental de tela à conexão do titular. O navegador publica voz em Opus e associa cada track remota de áudio a um participante. O vídeo de tela usa VP8, simulcast, Adaptive Stream e Dynacast na mesma conexão. Consulte os guias de [áudio](AUDIO.md), [tela](SCREEN_SHARING.md) e [coordenação](EXCLUSIVE_SCREEN_SHARING.md).

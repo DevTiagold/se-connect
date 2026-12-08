@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+### Etapa 07 — Coordenação da apresentação
+
+- Reserva por sala com autorização temporária de tela na conexão LiveKit do titular e confirmação administrativa antes de liberar a vaga.
+- Indicadores de disponibilidade, preparação e ocupação. A abertura do seletor exige nova interação após a reserva.
+- Garantia validável nos fluxos coordenados. A revogação de JWTs renovados no LiveKit self-hosted e a homologação física continuam pendentes. Tela permanece restrita ao desenvolvimento local.
+
 ### Etapa 06 — Compartilhamento de tela
 
 - Captura experimental de monitor, janela ou aba pelo seletor nativo, com publicação de tela no LiveKit local e continuidade de áudio.
