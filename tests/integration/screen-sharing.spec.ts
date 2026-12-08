@@ -528,6 +528,14 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
     capture: captured.settings, sent: [sender.width, sender.height], received: [after.width, after.height],
     receiveFps: Math.round((after.frames - before.frames) / elapsed), receiveKbps: kbps, codec: after.codec,
   }));
+  for (const [sender, receiver] of [[host, guest], [guest, host]]) {
+    const text = sender === host ? "Mensagem de teste durante a apresentação" : "Resposta de teste durante a apresentação";
+    const editor = sender.getByRole("textbox", { name: "Mensagem", exact: true });
+    await editor.fill(text);
+    await editor.press("Enter");
+    await expect(receiver.getByRole("log", { name: "Mensagens da reunião" }).getByText(text)).toBeVisible();
+  }
+  await receive(guest);
   for (const [index, page] of [host, guest].entries()) {
     await expect.poll(async () => (await mediaStats(page, "audio", "inbound-rtp"))?.packets ?? 0)
       .toBeGreaterThan(audioBefore[index]!.packets);
