@@ -1,10 +1,12 @@
 import "server-only";
+import type { PresentationAction, PresentationStatus } from "../../lib/room-contract";
 import { readLiveKitConfig, type LiveKitConfig } from "../livekit/config";
 import { liveKitRooms } from "../livekit/rooms";
 import { readMeetingSession, signMeetingSession } from "../livekit/session";
 import { issueMeetingToken, liveKitTokenSeconds } from "../livekit/tokens";
 import { RoomError } from "./errors";
 import { createRoomId } from "./identity";
+import { MeetingPresentation } from "./presentation";
 
 type Credentials = { name: string; proof: string };
 type Member = ReturnType<typeof readMeetingSession> & { reservedUntil: number };
@@ -15,6 +17,7 @@ type Meeting = {
   members: Map<string, Member>;
   proofs: Map<string, { identity: string; until: number }>;
   closing: boolean;
+  presentation: MeetingPresentation;
 };
 
 const sessionSeconds = 12 * 60 * 60;
@@ -66,6 +69,12 @@ class Meetings {
         void this.serialize(meeting.id, async () => {
           const { config } = await this.activeMeeting(meeting.id, true);
           await this.deleteRoom(meeting.id, config);
+        }).catch(() => {});
+      } else if (meeting.presentation.pending) {
+        void this.serialize(meeting.id, async () => {
+          const { config } = await this.activeMeeting(meeting.id);
+          const rooms = liveKitRooms(config);
+          await meeting.presentation.reconcile(rooms, await rooms.participants(meeting.id));
         }).catch(() => {});
       }
       for (const [id, member] of meeting.members) if (member.expiresAt <= time) meeting.members.delete(id);
@@ -135,7 +144,8 @@ class Meetings {
           const ended = this.ended.get(id);
           if (ended) throw new RoomError(ended.code);
           const room = await liveKitRooms(config).create(id);
-          meeting = { id, sid: room.sid, creatorId: "", members: new Map(), proofs: new Map(), closing: false };
+          meeting = { id, sid: room.sid, creatorId: "", members: new Map(), proofs: new Map(), closing: false,
+            presentation: new MeetingPresentation(id) };
           const creator = this.member(meeting, name);
           meeting.creatorId = creator.identity;
           meeting.members.set(creator.identity, creator);
@@ -196,7 +206,17 @@ class Meetings {
       const { meeting, config } = await this.activeMeeting(id);
       const member = this.authenticate(meeting, config, cookie);
       await liveKitRooms(config).disconnect(id, member.identity);
+      meeting.presentation.endFor(member.identity);
       meeting.members.delete(member.identity);
+    });
+  }
+
+  async presentation(id: string, action: PresentationAction, cookie?: string): Promise<PresentationStatus> {
+    return this.serialize(id, async () => {
+      const { meeting, config } = await this.activeMeeting(id);
+      const member = this.authenticate(meeting, config, cookie);
+      if (!config.screenSharing) return { phase: "unavailable" };
+      return meeting.presentation.request(liveKitRooms(config), member, action);
     });
   }
 

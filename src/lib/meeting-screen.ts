@@ -2,6 +2,8 @@ import {
   ConnectionState, RoomEvent, ScreenSharePresets, Track, TrackEvent,
   type LocalTrack, type RemoteTrackPublication, type Room, type TrackPublishOptions,
 } from "livekit-client";
+import { requestProof } from "./room-client";
+import type { PresentationAction, PresentationStatus } from "./room-contract";
 
 export const screenProfiles = {
   economical: { label: "Econômico", width: 1280, height: 720, fps: 15, bitrate: 1_500_000, lower: ScreenSharePresets.h360fps3 },
@@ -20,6 +22,9 @@ export type ScreenState = {
   sharing: boolean;
   pending: boolean;
   message: string;
+  status: PresentationStatus;
+  ready: boolean;
+  operation?: "requesting" | "starting" | "ending";
   presentation?: Presentation;
 };
 
@@ -44,17 +49,27 @@ export class MeetingScreen {
   private state: ScreenState = {
     profile: defaultScreenProfile,
     available: !!navigator.mediaDevices?.getDisplayMedia,
-    sharing: false, pending: false, message: "",
+    sharing: false, pending: false, message: "", status: { phase: "unavailable" }, ready: false,
   };
   private capture?: LocalTrack;
   private subscribed?: RemoteTrackPublication;
   private disposed = false;
-  private starting = false;
   private generation = 0;
+  private attempt?: string;
+  private cancelPermissionWait?: () => void;
+  private reading = false;
+  private timer: ReturnType<typeof setInterval>;
 
-  constructor(private room: Room, private onChange: (state: ScreenState) => void) {
+  constructor(
+    private room: Room,
+    private onChange: (state: ScreenState) => void,
+    private request: (action: PresentationAction) => Promise<PresentationStatus>,
+  ) {
     for (const event of screenEvents) room.on(event, this.sync);
     room.on(RoomEvent.Reconnecting, this.interrupt);
+    room.on(RoomEvent.Connected, this.refresh).on(RoomEvent.Reconnected, this.refresh);
+    this.timer = setInterval(this.refresh, 2_000);
+    this.sync();
   }
 
   private update(changes: Partial<ScreenState>) {
@@ -66,25 +81,50 @@ export class MeetingScreen {
   private sync = () => {
     if (this.disposed) return;
     const local = this.room.localParticipant;
-    const candidates = [...this.room.remoteParticipants.values()].flatMap((participant) => {
-      const publication = participant.getTrackPublication(Track.Source.ScreenShare);
-      if (!publication || publication.kind !== Track.Kind.Video || publication.isMuted) return [];
-      return [{ participant, publication }];
-    }).sort((first, second) => first.participant.identity.localeCompare(second.participant.identity));
-    const own = this.capture && local.getTrackPublication(Track.Source.ScreenShare)?.track === this.capture;
-    const remote = candidates[0];
-    const showLocal = own && (!remote || local.identity.localeCompare(remote.participant.identity) < 0);
-    const selected = showLocal ? undefined : remote?.publication;
+    const { status } = this.state;
+    const presenter = status.phase === "active" || status.phase === "starting" ? status.presenter : undefined;
+    const own = !!this.capture && local.getTrackPublication(Track.Source.ScreenShare)?.track === this.capture;
+    const remote = presenter && this.room.remoteParticipants.get(presenter.identity);
+    const publication = remote?.getTrackPublication(Track.Source.ScreenShare);
+    const selected = publication?.kind === Track.Kind.Video && !publication.isMuted ? publication : undefined;
     if (this.subscribed !== selected) {
       const previous = this.subscribed;
       this.subscribed = selected;
       previous?.setSubscribed(false);
     }
     if (selected && !selected.isDesired) selected.setSubscribed(true);
-    const presentation = showLocal
+    const presentation = own
       ? { identity: local.identity, name: local.name ?? "Participante", local: true, track: this.capture }
-      : remote && { identity: remote.participant.identity, name: remote.participant.name ?? "Participante", local: false, track: selected?.track };
-    this.update({ sharing: !!own, presentation });
+      : presenter && presenter.identity !== local.identity && (selected || status.phase === "active")
+        ? { ...presenter, local: false, track: selected?.track } : undefined;
+    this.update({ sharing: own, presentation });
+  };
+
+  private refresh = async () => {
+    if (this.disposed || this.reading || this.state.pending || this.room.state !== ConnectionState.Connected) return;
+    const generation = this.generation;
+    this.reading = true;
+    try {
+      const status = await this.request({ action: "screen-status" });
+      if (this.disposed || generation !== this.generation) return;
+      const stillOwn = "presenter" in status && status.presenter.identity === this.room.localParticipant.identity;
+      if (this.attempt && !stillOwn) {
+        if (this.capture) {
+          await this.stop("A autorização da apresentação foi encerrada.");
+          return;
+        }
+        this.attempt = undefined;
+      }
+      this.update({ status, ready: this.state.ready && stillOwn });
+      this.sync();
+    } catch {
+      if (generation === this.generation && !this.capture) {
+        this.update({ status: { phase: "unavailable" } });
+        this.sync();
+      }
+    } finally {
+      this.reading = false;
+    }
   };
 
   setProfile(profile: ScreenProfile) {
@@ -92,18 +132,23 @@ export class MeetingScreen {
   }
 
   async toggle() {
-    if (this.disposed || this.state.pending || this.starting) return;
+    if (this.disposed || this.state.pending) return;
     if (this.capture) {
       await this.stop("Compartilhamento encerrado.");
       return;
     }
     if (this.room.state !== ConnectionState.Connected || !this.state.available) return;
-    const attempt = ++this.generation;
+    if (!this.state.ready || !this.attempt) {
+      if (this.state.status.phase === "available") await this.reserve();
+      return;
+    }
+    const attempt = this.attempt;
+    const generation = ++this.generation;
     const profile = screenProfiles[this.state.profile];
-    this.starting = true;
-    this.update({ pending: true, message: "" });
+    this.update({ pending: true, ready: false, operation: "starting", message: "" });
     let video: LocalTrack | undefined;
     try {
+      // This runs directly from the second click, before any asynchronous permission request.
       const tracks = await this.room.localParticipant.createScreenTracks({
         audio: false, systemAudio: "exclude", selfBrowserSurface: "exclude", contentHint: "detail",
         resolution: { width: profile.width, height: profile.height, frameRate: profile.fps },
@@ -111,12 +156,18 @@ export class MeetingScreen {
       video = tracks.find((track) => track.kind === Track.Kind.Video);
       for (const track of tracks) if (track !== video) track.stop();
       if (!video) throw new Error("Screen video missing");
-      if (this.disposed || attempt !== this.generation || this.room.state !== ConnectionState.Connected) {
+      if (this.disposed || generation !== this.generation || this.room.state !== ConnectionState.Connected) {
         video.stop();
         return;
       }
       this.capture = video;
       video.on(TrackEvent.Ended, this.ended);
+      const status = await this.request({ action: "screen-publish", attempt });
+      if (this.capture !== video) return;
+      if (status.phase !== "starting" && status.phase !== "active") throw new Error("Screen permission unavailable");
+      this.update({ status });
+      await this.waitForPermission();
+      if (this.capture !== video) return;
       const options: TrackPublishOptions = {
         source: Track.Source.ScreenShare, videoCodec: "vp8", simulcast: true,
         screenShareEncoding: { maxBitrate: profile.bitrate, maxFramerate: profile.fps, priority: "medium" },
@@ -127,15 +178,63 @@ export class MeetingScreen {
       if (this.capture !== video) await this.room.localParticipant.unpublishTrack(video).catch(() => {});
       this.sync();
     } catch (error) {
-      if (video && this.capture === video) this.release();
-      if (attempt === this.generation) this.update({ message: captureMessage(error) });
+      if (generation === this.generation) await this.stop(captureMessage(error));
     } finally {
-      this.starting = false;
-      if (attempt === this.generation || !this.capture) this.update({ pending: false });
+      if (generation === this.generation) {
+        this.update({ pending: false, operation: undefined });
+        void this.refresh();
+      }
     }
   }
 
+  private async reserve() {
+    const attempt = this.attempt = requestProof();
+    const generation = ++this.generation;
+    this.update({ pending: true, operation: "requesting", message: "" });
+    try {
+      const status = await this.request({ action: "screen-reserve", attempt });
+      if (generation !== this.generation) return;
+      if (status.phase !== "reserved") throw new Error("Não foi possível reservar a apresentação.");
+      this.update({ status, ready: true });
+    } catch (error) {
+      if (generation === this.generation) {
+        await this.stop(error instanceof Error ? error.message : "Não foi possível iniciar a apresentação.");
+        void this.refresh();
+      }
+    } finally {
+      if (generation === this.generation) this.update({ pending: false, operation: undefined });
+    }
+  }
+
+  private waitForPermission() {
+    const permitted = () => {
+      const permissions = this.room.localParticipant.permissions;
+      return permissions?.canPublish && permissions.canPublishSources.includes(Track.sourceToProto(Track.Source.ScreenShare));
+    };
+    if (permitted()) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timeout);
+        this.room.off(RoomEvent.ParticipantPermissionsChanged, check);
+        this.cancelPermissionWait = undefined;
+      };
+      const check = () => {
+        if (!permitted()) return;
+        cleanup();
+        resolve();
+      };
+      const cancel = () => {
+        cleanup();
+        reject(new Error("Screen permission not confirmed"));
+      };
+      const timeout = setTimeout(cancel, 4_000);
+      this.cancelPermissionWait = cancel;
+      this.room.on(RoomEvent.ParticipantPermissionsChanged, check);
+    });
+  }
+
   private release() {
+    this.cancelPermissionWait?.();
     const track = this.capture;
     this.capture = undefined;
     track?.off(TrackEvent.Ended, this.ended);
@@ -144,38 +243,46 @@ export class MeetingScreen {
   }
 
   private async stop(message: string) {
-    const attempt = ++this.generation;
+    const generation = ++this.generation;
+    const attempt = this.attempt;
+    this.attempt = undefined;
     const track = this.release();
-    this.update({ pending: !!track || this.starting, message });
+    this.update({ pending: true, ready: false, operation: "ending", message });
     this.sync();
     try {
-      if (track) await this.room.localParticipant.unpublishTrack(track, false);
+      const [, status] = await Promise.all([
+        track && this.room.localParticipant.unpublishTrack(track, false).catch(() => {}),
+        attempt && this.request({ action: "screen-release", attempt }),
+      ]);
+      if (status && generation === this.generation) this.update({ status });
     } catch {
-      if (attempt === this.generation) this.update({ message: "A captura foi interrompida. A remoção da publicação não foi confirmada." });
+      if (generation === this.generation) this.update({ status: { phase: "unavailable" } });
     } finally {
-      if (attempt === this.generation && !this.starting) this.update({ pending: false });
+      if (generation === this.generation) {
+        this.update({ pending: false, operation: undefined });
+        void this.refresh();
+      }
     }
   }
 
-  private ended = () => {
-    // LiveKit handles unpublishing on the same native-ended event once publication is ready.
-    ++this.generation;
-    this.release();
-    this.update({ pending: this.starting, message: "O compartilhamento foi encerrado pelo navegador." });
-    this.sync();
-  };
+  cancel = () => { if (this.state.ready) void this.stop("Solicitação de apresentação cancelada."); };
+  private ended = () => { void this.stop("O compartilhamento foi encerrado pelo navegador."); };
+
   private interrupt = () => {
-    if (this.capture || this.state.pending) void this.stop("A conexão foi interrompida. Inicie um novo compartilhamento ao reconectar.");
+    if (this.attempt) void this.stop("A conexão foi interrompida. Inicie um novo compartilhamento ao reconectar.");
   };
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
     ++this.generation;
+    clearInterval(this.timer);
     for (const event of screenEvents) this.room.off(event, this.sync);
     this.room.off(RoomEvent.Reconnecting, this.interrupt);
+    this.room.off(RoomEvent.Connected, this.refresh).off(RoomEvent.Reconnected, this.refresh);
     if (this.room.state === ConnectionState.Connected) this.subscribed?.setSubscribed(false);
     this.subscribed = undefined;
     this.release();
+    if (this.attempt) void this.request({ action: "screen-release", attempt: this.attempt }).catch(() => {});
   }
 }

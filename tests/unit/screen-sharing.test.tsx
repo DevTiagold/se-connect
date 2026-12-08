@@ -4,6 +4,7 @@ import { ConnectionState, RoomEvent, Track, TrackEvent, type Room } from "liveki
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PresentationStage } from "@/components/meeting/presentation-stage";
 import { MeetingScreen, type ScreenState } from "@/lib/meeting-screen";
+import type { PresentationAction, PresentationStatus } from "@/lib/room-contract";
 
 function fakeVideo() {
   return Object.assign(new EventEmitter(), {
@@ -19,22 +20,42 @@ function setup() {
   const localParticipant = {
     identity: "c", name: "Criador de teste", createScreenTracks: vi.fn().mockResolvedValue([capture]),
     getTrackPublication: vi.fn(), unpublishTrack: vi.fn().mockResolvedValue(undefined),
+    permissions: { canPublish: true, canPublishSources: [Track.sourceToProto(Track.Source.ScreenShare)] },
     publishTrack: vi.fn().mockImplementation(async () => {
       localParticipant.getTrackPublication.mockReturnValue({ track: capture });
       room.emit(RoomEvent.LocalTrackPublished);
     }),
   };
   const room = Object.assign(new EventEmitter(), { state: ConnectionState.Connected, localParticipant, remoteParticipants });
-  const sharing = new MeetingScreen(room as unknown as Room, (value) => { state = value; });
+  let status: PresentationStatus = { phase: "available" };
+  const presenter = { identity: localParticipant.identity, name: localParticipant.name };
+  const request = vi.fn(async ({ action }: PresentationAction): Promise<PresentationStatus> => {
+    if (action === "screen-reserve") status = { phase: "reserved", presenter };
+    if (action === "screen-publish") status = { phase: "active", presenter };
+    if (action === "screen-release") status = { phase: "available" };
+    return status;
+  });
+  const sharing = new MeetingScreen(room as unknown as Room, (value) => { state = value; }, request);
+  controllers.push(sharing);
   room.emit(RoomEvent.Connected);
-  return { sharing, room, capture, localParticipant, remoteParticipants, state: () => state };
+  return { sharing, room, capture, localParticipant, remoteParticipants, request, state: () => state,
+    status: (next: PresentationStatus) => { status = next; room.emit(RoomEvent.Reconnected); },
+    async reserve() {
+      await waitFor(() => expect(state.status.phase).toBe("available"));
+      await sharing.toggle();
+      expect(state.ready).toBe(true);
+    },
+  };
 }
+
+const controllers: MeetingScreen[] = [];
 
 beforeEach(() => {
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia: vi.fn() } });
 });
 
 afterEach(() => {
+  for (const controller of controllers.splice(0)) controller.dispose();
   Reflect.deleteProperty(navigator, "mediaDevices");
   Reflect.deleteProperty(document, "fullscreenEnabled");
   Reflect.deleteProperty(document, "fullscreenElement");
@@ -43,12 +64,14 @@ afterEach(() => {
 });
 
 it("publica somente o vídeo sob escolha explícita e aplica o perfil selecionado", async () => {
-  const { sharing, capture, localParticipant, state } = setup();
+  const { sharing, capture, localParticipant, state, reserve } = setup();
   expect(state()).toMatchObject({ profile: "balanced", sharing: false, pending: false });
   expect(localParticipant.createScreenTracks).not.toHaveBeenCalled();
   sharing.setProfile("ultra");
   const unintendedAudio = { kind: Track.Kind.Audio, stop: vi.fn() };
   localParticipant.createScreenTracks.mockResolvedValueOnce([capture, unintendedAudio]);
+  await reserve();
+  expect(localParticipant.createScreenTracks).not.toHaveBeenCalled();
   await sharing.toggle();
   expect(localParticipant.createScreenTracks).toHaveBeenCalledWith(expect.objectContaining({
     audio: false, contentHint: "detail", resolution: { width: 3840, height: 2160, frameRate: 15 },
@@ -70,17 +93,21 @@ it.each([
   ["NotReadableError", /outra origem/],
   ["OverconstrainedError", /perfil Econômico/],
 ])("trata %s sem deixar a apresentação ativa", async (name, message) => {
-  const { sharing, localParticipant, state } = setup();
+  const { sharing, localParticipant, state, reserve, request } = setup();
   localParticipant.createScreenTracks.mockRejectedValueOnce(new DOMException("Falha de teste", name));
+  await reserve();
   await sharing.toggle();
   expect(state()).toMatchObject({ sharing: false, pending: false, message });
   expect(localParticipant.publishTrack).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({ action: "screen-release" }));
+  expect(state().status.phase).toBe("available");
 });
 
 it("libera mídia quando o seletor responde depois da desmontagem", async () => {
-  const { sharing, capture, localParticipant, room } = setup();
+  const { sharing, capture, localParticipant, room, reserve } = setup();
   let allow!: (tracks: unknown[]) => void;
   localParticipant.createScreenTracks.mockImplementationOnce(() => new Promise((resolve) => { allow = resolve; }));
+  await reserve();
   const pending = sharing.toggle();
   expect(localParticipant.createScreenTracks).toHaveBeenCalledOnce();
   sharing.dispose();
@@ -92,10 +119,12 @@ it("libera mídia quando o seletor responde depois da desmontagem", async () => 
 });
 
 it("encerra a captura pelo evento nativo e pela reconexão sem abrir novamente o seletor", async () => {
-  const { sharing, capture, localParticipant, room, state } = setup();
+  const { sharing, capture, localParticipant, room, state, reserve } = setup();
+  await reserve();
   await sharing.toggle();
   capture.emit(TrackEvent.Ended);
   await waitFor(() => expect(state()).toMatchObject({ sharing: false, pending: false, message: expect.stringContaining("navegador") }));
+  await reserve();
   await sharing.toggle();
   room.emit(RoomEvent.Reconnecting);
   room.emit(RoomEvent.Reconnected);
@@ -104,8 +133,8 @@ it("encerra a captura pelo evento nativo e pela reconexão sem abrir novamente o
   expect(localParticipant.createScreenTracks).toHaveBeenCalledTimes(2);
 });
 
-it("escolhe deterministicamente a apresentação remota e atualiza a assinatura na saída", () => {
-  const { room, remoteParticipants, state } = setup();
+it("assina somente a apresentação indicada pelo servidor e troca após a liberação", async () => {
+  const { room, remoteParticipants, state, status } = setup();
   const publication = () => ({
     kind: Track.Kind.Video, isMuted: false, isDesired: false, setSubscribed: vi.fn(), track: fakeVideo(),
   });
@@ -114,14 +143,29 @@ it("escolhe deterministicamente a apresentação remota e atualiza a assinatura 
   remoteParticipants.set("b", { identity: "b", name: "Segundo teste", getTrackPublication: () => second });
   remoteParticipants.set("a", { identity: "a", name: "Primeiro teste", getTrackPublication: () => first });
   room.emit(RoomEvent.TrackPublished);
+  await waitFor(() => expect(state().status.phase).toBe("available"));
+  expect(first.setSubscribed).not.toHaveBeenCalled();
+  expect(second.setSubscribed).not.toHaveBeenCalled();
+  status({ phase: "active", presenter: { identity: "a", name: "Primeiro teste" } });
+  await waitFor(() => expect(state().presentation).toMatchObject({ identity: "a", name: "Primeiro teste" }));
   expect(first.setSubscribed).toHaveBeenCalledWith(true);
   expect(second.setSubscribed).not.toHaveBeenCalled();
-  expect(state().presentation).toMatchObject({ identity: "a", name: "Primeiro teste" });
   remoteParticipants.delete("a");
   room.emit(RoomEvent.ParticipantDisconnected);
   expect(first.setSubscribed).toHaveBeenCalledWith(false);
+  status({ phase: "active", presenter: { identity: "b", name: "Segundo teste" } });
+  await waitFor(() => expect(state().presentation?.identity).toBe("b"));
   expect(second.setSubscribed).toHaveBeenCalledWith(true);
   expect(state().presentation?.identity).toBe("b");
+});
+
+it("cancela a reserva sem solicitar à API do navegador acesso à tela", async () => {
+  const { sharing, localParticipant, state, reserve, request } = setup();
+  await reserve();
+  sharing.cancel();
+  await waitFor(() => expect(state()).toMatchObject({ ready: false, status: { phase: "available" } }));
+  expect(localParticipant.createScreenTracks).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({ action: "screen-release" }));
 });
 
 const presentation = (track: ReturnType<typeof fakeVideo>) => ({

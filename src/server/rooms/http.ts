@@ -11,6 +11,8 @@ const credentialsSchema = z.object({ name: z.string().max(512).transform(normali
 const actionSchema = z.discriminatedUnion("action", [
   credentialsSchema.extend({ action: z.literal("join") }),
   z.object({ action: z.enum(["resume", "leave", "close"]) }),
+  z.object({ action: z.literal("screen-status") }),
+  z.object({ action: z.enum(["screen-reserve", "screen-publish", "screen-release"]), attempt: proofSchema }),
 ]);
 
 export const privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };

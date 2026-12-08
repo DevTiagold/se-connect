@@ -40,6 +40,7 @@ type LiveControls = {
   onRefreshDevices: () => void;
   screen?: ScreenState;
   onToggleScreen: () => void;
+  onCancelScreen: () => void;
   onScreenProfile: (profile: ScreenProfile) => void;
 };
 
@@ -63,6 +64,20 @@ export function MeetingRoom({ demoParticipants = [], live }: {
   }));
   const audio = live?.audio;
   const screen = live?.screen;
+  const screenPhase = screen?.status.phase;
+  const presenter = screen && "presenter" in screen.status ? screen.status.presenter : undefined;
+  const otherPresenter = presenter && presenter.identity !== live?.room.selfId ? presenter.name : undefined;
+  const screenLabel = screen?.sharing ? "Parar compartilhamento" : screen?.ready ? "Selecionar tela" : "Compartilhar tela";
+  const screenStatus = !screen?.available ? "A captura de tela está indisponível neste navegador ou endereço."
+    : screen.operation === "requesting" ? "Solicitando apresentação…"
+      : screen.operation === "starting" ? "Iniciando apresentação…"
+        : screen.operation === "ending" || screenPhase === "ending" ? "Encerrando apresentação…"
+          : otherPresenter ? (screenPhase === "active" ? `${otherPresenter} está compartilhando a tela.`
+            : `${otherPresenter} está preparando a apresentação.`) + " Aguarde o encerramento da apresentação atual."
+            : screen.sharing ? "Sua tela está sendo compartilhada."
+              : screen.ready ? "Apresentação reservada. Use Selecionar tela para abrir o seletor do navegador."
+                : screenPhase === "available" ? "Compartilhamento disponível."
+                  : "Compartilhamento indisponível no momento.";
   const audioDisabled = live?.busy || !!audio?.pending || live?.connectionStatus !== "Conectado";
   const microphoneStatus = audio?.pending === "enable" ? "Solicitando acesso ao microfone…"
     : audio?.pending === "disable" ? "Desativando microfone…"
@@ -179,12 +194,13 @@ export function MeetingRoom({ demoParticipants = [], live }: {
           ) : renderControl(microphone)}
           {screen ? (
             <div className="flex min-w-0 flex-col items-center gap-1.5">
-              <IconButton label={screen.sharing ? "Parar compartilhamento" : "Compartilhar tela"}
+              <IconButton label={screenLabel}
                 variant={screen.sharing ? "primary" : "secondary"} aria-describedby={screenStatusId}
-                disabled={live?.busy || screen.pending || (!screen.sharing && (!screen.available || live?.connectionStatus !== "Conectado"))}
+                disabled={live?.busy || screen.pending || (!screen.sharing && (!screen.available ||
+                  live?.connectionStatus !== "Conectado" || (!screen.ready && screenPhase !== "available")))}
                 onClick={live?.onToggleScreen}
                 icon={screen.sharing ? <Square aria-hidden="true" className="size-5" /> : <MonitorUp aria-hidden="true" className="size-5" />} />
-              <span aria-hidden="true" className="text-center text-sm leading-tight text-room-muted">{screen.sharing ? "Parar apresentação" : "Compartilhar tela"}</span>
+              <span aria-hidden="true" className="text-center text-sm leading-tight text-room-muted">{screenLabel}</span>
             </div>
           ) : renderControl(sharing)}
           <div className="flex min-w-0 flex-col items-center gap-1.5">
@@ -230,11 +246,10 @@ export function MeetingRoom({ demoParticipants = [], live }: {
               </select>
             </label>}
             <p id={screenStatusId} role="status" aria-label="Estado do compartilhamento" className="text-center">
-              {screen.message || (screen.pending ? "Preparando compartilhamento…"
-                : screen.sharing ? "Sua tela está sendo compartilhada."
-                  : screen.available ? "Compartilhamento experimental · Qualidade adaptável à rede"
-                    : "A captura de tela está indisponível neste navegador ou endereço.")}
+              {[screenStatus, !otherPresenter && !screen.operation && screenPhase !== "ending" && screen.message]
+                .filter(Boolean).join(" ")}
             </p>
+            {screen.ready && <Button variant="secondary" onClick={live.onCancelScreen}>Cancelar solicitação</Button>}
           </div>
         )}
         <p id={controlsNoteId} className="mt-3 text-center text-sm text-room-muted">

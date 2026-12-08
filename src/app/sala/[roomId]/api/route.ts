@@ -27,6 +27,11 @@ export async function POST(request: NextRequest, context: Context) {
         const admission = await meetings.resume(id, cookie);
         return admission ? admissionResponse(request, admission) : json(null);
       }
+      case "screen-status":
+      case "screen-reserve":
+      case "screen-publish":
+      case "screen-release":
+        return json(await meetings.presentation(id, action, cookie));
       case "close":
         await meetings.close(id, cookie);
         break;
