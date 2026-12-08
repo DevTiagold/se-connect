@@ -94,8 +94,7 @@ test("isolamento por sala, ordenação, validação e autoria com pacotes do SDK
   const client = await publisher.evaluateHandle(async ({ url, token }: RoomConnection) => {
     const { Room } = (window as unknown as { LivekitClient: typeof import("livekit-client") }).LivekitClient;
     const room = new Room();
-    await room.connect(url, token, { autoSubscribe: false });
-    await room.localParticipant.waitUntilActive();
+    await room.connect(url, token, { autoSubscribe: false, maxRetries: 0, peerConnectionTimeout: 10_000 });
     return room;
   }, await admission.json());
   await expect(participants(host).getByText("Emissora autenticada de teste")).toBeVisible();
