@@ -86,7 +86,8 @@ test("isolamento por sala, ordenação, validação e autoria com pacotes do SDK
   await create(host, meetingPages.rooms, "Criador de teste");
   const link = await invite(host);
   await create(otherRoom, meetingPages.rooms, "Outra sala de teste");
-  await publisher.goto(link);
+  // Stay outside the meeting page so RoomAccess cannot resume the publisher's session.
+  await publisher.goto("/");
   const admission = await publisher.request.post(link + "/api", {
     headers: { Origin: new URL(link).origin },
     data: { action: "join", name: "Emissora autenticada de teste", proof: randomBytes(32).toString("hex") },
