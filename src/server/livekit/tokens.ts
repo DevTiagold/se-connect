@@ -25,7 +25,7 @@ export async function issueMeetingToken(config: LiveKitConfig, session: ReturnTy
   token.addGrant({
     room: session.room, roomJoin: true, canSubscribe: true, canPublish: true,
     canPublishSources: [TrackSource.MICROPHONE],
-    canPublishData: false, canUpdateOwnMetadata: false,
+    canPublishData: true, canUpdateOwnMetadata: false,
   });
   return { token: await token.toJwt(), url: config.browserUrl, screenSharing: config.screenSharing };
 }

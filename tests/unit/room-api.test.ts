@@ -83,7 +83,8 @@ it("cria uma sala uma única vez por solicitação e emite um JWT restrito e um 
   expect(first.response.headers.get("set-cookie")).toContain("HttpOnly");
   const claims = await new TokenVerifier(key, secret).verify(first.result.token);
   expect(claims).toMatchObject({ sub: first.result.creatorId, name: body.name, video: {
-    room: first.result.roomId, roomJoin: true, canPublish: true, canPublishData: false, canSubscribe: true,
+    room: first.result.roomId, roomJoin: true, canPublish: true, canPublishData: true, canSubscribe: true,
+    canUpdateOwnMetadata: false,
   } });
   expect(claims.video?.canPublishSources).toEqual(["microphone"]);
   expect(claims.video?.roomAdmin).not.toBe(true);
@@ -109,7 +110,7 @@ it.each([
   expect(room.result.screenSharing).toBe(allowed);
   const claims = await new TokenVerifier(key, secret).verify(room.result.token);
   expect(claims.video?.canPublishSources).toEqual(["microphone"]);
-  expect(claims.video?.canPublishData).toBe(false);
+  expect(claims.video?.canPublishData).toBe(true);
   if (!allowed) {
     const status = await action(room.result.roomId, { action: "screen-status" }, room.cookie);
     expect(await status.json()).toEqual({ phase: "unavailable" });

@@ -5,12 +5,14 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LiveMeeting } from "@/components/meeting/live-meeting";
 import { InvitePreview } from "@/components/meeting/invite-preview";
+import { chatTopic } from "@/lib/meeting-chat";
 
 const sdk = vi.hoisted(() => ({
   connect: vi.fn(),
   disconnect: vi.fn(),
   capture: vi.fn(),
   publish: vi.fn(),
+  publishData: vi.fn(),
   unpublish: vi.fn(),
   switchDevice: vi.fn(),
   play: vi.fn(),
@@ -27,7 +29,7 @@ vi.mock("livekit-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("livekit-client")>();
   return { ...actual, createLocalAudioTrack: sdk.capture, Room: class extends EventEmitter {
     state = actual.ConnectionState.Disconnected;
-    localParticipant = { identity: "creator", name: "Pessoa de teste", publishTrack: sdk.publish, unpublishTrack: sdk.unpublish };
+    localParticipant = { identity: "creator", name: "Pessoa de teste", publishTrack: sdk.publish, unpublishTrack: sdk.unpublish, publishData: sdk.publishData };
     switchActiveDevice = sdk.switchDevice;
     startAudio = sdk.play;
     canPlaybackAudio = true;
@@ -55,6 +57,7 @@ beforeEach(() => {
   sdk.disconnect.mockReset().mockResolvedValue(undefined);
   sdk.capture.mockReset();
   sdk.publish.mockReset().mockResolvedValue(undefined);
+  sdk.publishData.mockReset().mockResolvedValue(undefined);
   sdk.unpublish.mockReset().mockResolvedValue(undefined);
   sdk.switchDevice.mockReset().mockResolvedValue(true);
   sdk.play.mockReset().mockImplementation(async () => { sdk.room.canPlaybackAudio = true; });
@@ -118,6 +121,75 @@ it("gera um convite só com a origem e o código, com cópia manual quando neces
   writeText.mockResolvedValueOnce(undefined);
   fireEvent.click(screen.getByRole("button", { name: "Copiar convite" }));
   expect(await screen.findByText("Convite copiado.")).toBeVisible();
+});
+
+it("conta mensagens com o painel fechado, restaura foco e envia texto multilinha", async () => {
+  const meeting = render(<LiveMeeting connection={admission} onRetry={vi.fn()} />);
+  const toggle = await screen.findByRole("button", { name: "Ocultar painel de chat" });
+  fireEvent.click(screen.getByRole("button", { name: "Fechar chat" }));
+  expect(toggle).toHaveFocus();
+  const sender = { identity: "convidado-teste", name: "Convidado de teste" };
+  const packet = new TextEncoder().encode(JSON.stringify({
+    id: crypto.randomUUID(), text: "<strong>Conteúdo de teste</strong>",
+  }));
+  act(() => {
+    sdk.room.remoteParticipants.set(sender.identity, sender);
+    sdk.room.emit(RoomEvent.DataReceived, packet, sender, 0, chatTopic);
+  });
+  expect(toggle).toHaveAccessibleName("Abrir painel de chat, 1 mensagem não lida");
+  fireEvent.click(toggle);
+  const editor = screen.getByRole("textbox", { name: "Mensagem" });
+  const send = screen.getByRole("button", { name: "Enviar mensagem" });
+  expect(editor).toHaveFocus();
+  const log = screen.getByRole("log", { name: "Mensagens da reunião" });
+  expect(within(log).getByText("<strong>Conteúdo de teste</strong>")).toBeVisible();
+  expect(log.querySelector("strong")).toBeNull();
+  expect(within(log).getByText("Convidado de teste")).toBeVisible();
+  expect(log.querySelector("time")).toHaveAttribute("datetime", expect.any(String));
+  expect(toggle).toHaveAccessibleName("Ocultar painel de chat");
+  fireEvent.change(editor, { target: { value: " " } });
+  expect(send).toBeDisabled();
+  fireEvent.change(editor, { target: { value: "Primeira linha\nSegunda linha" } });
+  fireEvent.keyDown(editor, { key: "Enter", shiftKey: true });
+  fireEvent.keyDown(editor, { key: "Enter", isComposing: true });
+  expect(sdk.publishData).not.toHaveBeenCalled();
+  fireEvent.keyDown(editor, { key: "Enter" });
+  await waitFor(() => expect(editor).toHaveValue(""));
+  expect(within(log).getByText("Você")).toBeVisible();
+  expect(sdk.publishData).toHaveBeenCalledOnce();
+  meeting.unmount();
+  expect(sdk.room.listenerCount(RoomEvent.DataReceived)).toBe(0);
+});
+
+it("conserva o rascunho após erro de envio e o histórico durante a reconexão automática", async () => {
+  render(<LiveMeeting connection={admission} onRetry={vi.fn()} />);
+  const editor = await screen.findByRole("textbox", { name: "Mensagem" });
+  const send = screen.getByRole("button", { name: "Enviar mensagem" });
+  fireEvent.change(editor, { target: { value: "Histórico de teste" } });
+  fireEvent.click(send);
+  expect(await screen.findByText("Histórico de teste")).toBeVisible();
+
+  sdk.publishData.mockRejectedValueOnce(new Error("Falha de teste"));
+  fireEvent.change(editor, { target: { value: "Rascunho de teste" } });
+  fireEvent.click(send);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível enviar");
+  expect(editor).toHaveValue("Rascunho de teste");
+  act(() => {
+    sdk.room.state = ConnectionState.Reconnecting;
+    sdk.room.emit(RoomEvent.ConnectionStateChanged, sdk.room.state);
+  });
+  expect(send).toBeDisabled();
+  fireEvent.keyDown(editor, { key: "Enter" });
+  expect(sdk.publishData).toHaveBeenCalledTimes(2);
+  act(() => {
+    sdk.room.state = ConnectionState.Connected;
+    sdk.room.emit(RoomEvent.Reconnected);
+  });
+  expect(send).toBeEnabled();
+  expect(screen.getByText("Histórico de teste")).toBeVisible();
+  fireEvent.click(send);
+  expect(await screen.findByText("Rascunho de teste")).toBeVisible();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("pede confirmação antes do encerramento e apresenta o encerramento remoto", async () => {
