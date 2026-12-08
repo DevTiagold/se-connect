@@ -30,7 +30,7 @@ O painel recolhível **Métricas da apresentação** funciona na vista normal e 
 
 ## Exibição, tela cheia e ciclo de vida
 
-A apresentação ocupa a área central e usa `object-fit: contain` para preservar a proporção. O nome e a indicação de apresentação acompanham a publicação. O painel de participantes pode ser recolhido, e o chat visual continua disponível. O botão **Tela cheia** usa a API do navegador. **Sair da tela cheia** ou Esc devolve a vista normal. Quando a API é indisponível ou recusa a solicitação, a aplicação amplia a apresentação dentro da página.
+A apresentação ocupa a área central e usa `object-fit: contain` para preservar a proporção. O nome e a indicação de apresentação acompanham a publicação. Os painéis de participantes e de [chat](CHAT.md) podem ser recolhidos. O botão **Tela cheia** usa a API do navegador. **Sair da tela cheia** ou Esc devolve a vista normal. Quando a API é indisponível ou recusa a solicitação, a aplicação amplia a apresentação dentro da página.
 
 Use **Parar compartilhamento** ou o controle do navegador para liberar a origem. A captura também é interrompida ao sair, encerrar a sala, atualizar a página ou desmontar a interface. Uma tentativa de reconexão completa interrompe o compartilhamento local. Uma nova captura requer novo clique.
 

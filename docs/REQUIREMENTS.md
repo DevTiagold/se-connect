@@ -2,7 +2,7 @@
 
 Os requisitos abaixo definem o MVP. Somente verificações já executadas na etapa correspondente podem sustentar o estado validado.
 
-| ID | Requisito | Critério de aceitação | Estado na Etapa 07.1 |
+| ID | Requisito | Critério de aceitação | Estado na Etapa 08 |
 | --- | --- | --- | --- |
 | RF-01 | Criar salas sem cadastro | A criação pública gera uma sala temporária distinta. | Implementado. |
 | RF-02 | Entrar apenas com o nome | Um convidado entra pelo convite sem conta ou instalação. | Implementado. |
@@ -12,7 +12,7 @@ Os requisitos abaixo definem o MVP. Somente verificações já executadas na eta
 | RF-06 | Selecionar dispositivos de áudio | É possível selecionar entrada e saída onde o navegador oferecer suporte. | Implementado com fallback para a saída padrão. Homologação física pendente. |
 | RF-07 | Compartilhar tela em alta resolução | Participantes autorizados conseguem ler texto da tela com estabilidade. | Experimental local. Os cinco perfis solicitam até 1080p a 60 FPS ou até 2160p a 30 FPS, conforme a seleção. Legibilidade em monitores e redes reais pendente de homologação. [Medições](STREAMING_PERFORMANCE.md). |
 | RF-08 | Limitar a uma tela simultânea por sala | A autoridade de mídia impede uma segunda publicação mesmo em pedidos concorrentes. | Parcial. O coordenador serializa as reservas e altera a permissão da conexão do titular. A garantia integral com JWTs renovados no self-hosted continua pendente. |
-| RF-09 | Trocar mensagens temporárias | As mensagens chegam apenas à sala autorizada e são descartadas. | Pendente. A PoC usa dados binários de teste. |
+| RF-09 | Trocar mensagens temporárias | As mensagens chegam apenas à sala autorizada, com identidade verificada pelo transporte e histórico descartável. | Implementado por meio do canal confiável do LiveKit, com histórico em memória por aba. [Chat da reunião](CHAT.md). |
 | RF-10 | Exibir participantes | Entradas e saídas atualizam a lista da sala. | Implementado com eventos do LiveKit, contagem, avatares, criador e indicação do próprio usuário. |
 | RF-11 | Reconectar automaticamente | Após instabilidade, recuperar a autorização e o estado da própria sala. | Parcial. O SDK trata reconexões e a aplicação recupera sessões válidas ao atualizar. A homologação em redes instáveis segue pendente. |
 | RF-12 | Apresentar a página inicial | Marca, formulário acessível, idioma e validações locais. | Preservado. |

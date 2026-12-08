@@ -2,6 +2,13 @@
 
 ## Não lançado
 
+### Etapa 08 — Chat temporário em tempo real
+
+- Painel recolhível com indicação de mensagens não lidas, horário, autoria e distinção visual das próprias mensagens.
+- Envio de texto por Enter, quebra de linha com Shift + Enter, rolagem automática e preservação do rascunho durante reconexões temporárias.
+- Dados confiáveis do LiveKit com autoria da conexão, limites de tamanho e frequência e histórico em memória por aba.
+- Testes de chat entre participantes, isolamento, ordenação, duplicidade, autoria, reconexão e uso simultâneo com áudio e apresentação.
+
 ### Etapa 07.1 — Resolução e fluidez da transmissão
 
 - Perfil Alta fluidez com teto de 1080p a 60 FPS e teto de 30 FPS nos demais perfis, incluindo 1440p e 2160p conforme suporte da origem.

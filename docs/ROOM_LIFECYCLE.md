@@ -27,6 +27,8 @@ Reiniciar o Next.js descarta os registros de autorização e impede retomada, ad
 
 Na Etapa 05, recuperar uma sessão mantém a identidade do participante e inicia a nova página com o microfone desligado. Saída individual, exclusão da sala, desconexão definitiva e desmontagem da interface liberam a mídia local. Em interrupções temporárias, o SDK tenta recuperar a mídia na mesma conexão e respeita a ação de desligar a captura. O [guia de áudio](AUDIO.md) descreve o comportamento e as limitações de navegador.
 
+Na Etapa 08, a reconexão automática conserva o chat que a aba já recebeu e o rascunho em edição. Atualizar a página, retomar após uma desconexão definitiva ou ingressar pela primeira vez abre um histórico vazio. Sair e encerrar a reunião descartam as mensagens na interface. [Ciclo do chat](CHAT.md)
+
 ## Encerramento e tokens antigos
 
 A prova de conceito verifica primeiro que um token legítimo permite conexão. Com um participante ainda conectado, chama `DeleteRoom`, confirma a desconexão e a ausência da sala e tenta entrar diretamente no LiveKit com o JWT ainda válido. O teste exige rejeição por sala inexistente e confirma que a tentativa deixou a sala ausente. Em paralelo, a outra sala permanece conectada. A emissão no backend também deve recusar novas credenciais após a exclusão.

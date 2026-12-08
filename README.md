@@ -2,6 +2,8 @@
 
 O Se Connect é uma plataforma de reuniões temporárias pelo navegador, sem contas. Crie uma sala no LiveKit self-hosted e convide participantes por link ou código. A sala exibe quem está conectado e quem está falando. O microfone começa desligado, com opção de ativá-lo na pré-entrada ou durante a reunião.
 
+O botão **Chat** abre ou recolhe o painel da reunião. Use **Enter** para enviar e **Shift + Enter** para quebrar a linha. O indicador conta mensagens recebidas com o painel fechado. Cada aba guarda temporariamente suas últimas mensagens em memória. [Chat e ciclo do histórico](docs/CHAT.md)
+
 Em desenvolvimento local, a sala também oferece compartilhamento experimental de tela. Selecione **Qualidade da tela**, use **Compartilhar tela** para reservar a apresentação e **Selecionar tela** para escolher a origem no navegador. O padrão Equilibrado solicita até 1080p a 30 FPS. Alta fluidez solicita até 1080p a 60 FPS. Os demais participantes podem abrir a apresentação em tela cheia e consultar as métricas do navegador. [Guia de compartilhamento](docs/SCREEN_SHARING.md) · [Desempenho e homologação](docs/STREAMING_PERFORMANCE.md) · [Controle de apresentação e seus limites](docs/EXCLUSIVE_SCREEN_SHARING.md).
 
 ## Pré-requisitos no Windows
@@ -53,7 +55,7 @@ As prévias [de pré-entrada](http://127.0.0.1:3000/preview/pre-entry) e [de reu
 | `npx.cmd playwright install chromium` | Chromium para os testes de navegador. |
 | `npm.cmd run test:e2e` | Página inicial, validações públicas, comunicação indisponível e exclusão de prévias, com o build na porta 3100. |
 | `npm.cmd run test:visual` | Layouts em seis larguras e capturas em `artifacts/visual/`, com Next.js na porta 3101. |
-| `npm.cmd run test:integration` | Salas reais, sinais sintéticos de voz e tela, estatísticas RTP e ciclo de vida em Chromium. Usa LiveKit real em 7880 e Next.js em 3102. |
+| `npm.cmd run test:integration` | Salas reais, chat de ponta a ponta, sinais sintéticos de voz e tela, estatísticas RTP e ciclo de vida em Chromium. Usa LiveKit real em 7880 e Next.js em 3102. |
 | `npm.cmd audit` | Auditoria das dependências npm. |
 
 Após `npm.cmd ci`, execute lint, tipos e testes unitários. Instale o Chromium antes das suítes de navegador. Pare o servidor de desenvolvimento para que elas possam iniciar suas instâncias do Next.js, mantenha o LiveKit ativo durante a integração e rode o build antes de `test:e2e`. Execute as suítes de navegador sequencialmente. O GitHub Actions roda a validação e a integração em jobs separados.
