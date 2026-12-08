@@ -2,6 +2,13 @@
 
 ## Não lançado
 
+### Etapa 07.1 — Resolução e fluidez da transmissão
+
+- Perfil Alta fluidez com teto de 1080p a 60 FPS e teto de 30 FPS nos demais perfis, incluindo 1440p e 2160p conforme suporte da origem.
+- VP8 com degradação por perfil, novas camadas inferiores de simulcast e seleção adaptativa que considera a densidade de pixels da tela.
+- Métricas separadas para captura, codificação e recepção, consultáveis também em tela cheia.
+- Suíte sintética para comparar visualização convencional e tela cheia, com múltiplos espectadores, áudio simultâneo e restrição simulada no transporte WebRTC.
+
 ### Etapa 07 — Coordenação da apresentação
 
 - Reserva por sala com autorização temporária de tela na conexão LiveKit do titular e confirmação administrativa antes de liberar a vaga.

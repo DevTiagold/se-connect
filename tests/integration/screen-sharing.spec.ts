@@ -1,5 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { expect, type Page } from "@playwright/test";
 import { TrackSource, TrackType } from "livekit-server-sdk";
 import { liveKitAdmin } from "../../src/server/livekit/admin";
@@ -23,7 +25,8 @@ declare global {
   interface Window {
     screenTest: {
       peers: RTCPeerConnection[];
-      captures: { track: MediaStreamTrack; options: DisplayMediaStreamOptions }[];
+      captures: { track: MediaStreamTrack; options: DisplayMediaStreamOptions; generated: number }[];
+      scene?: "static" | "motion";
       captureError?: string;
     };
   }
@@ -50,7 +53,7 @@ async function instrument(page: Page, width = 2560, height = 1440) {
       const constraints = typeof options.video === "object" ? options.video : {};
       const cap = (value: ConstrainULong | undefined, fallback: number) =>
         Math.min(fallback, typeof value === "number" ? value : value?.max ?? value?.ideal ?? fallback);
-      const fps = cap(constraints.frameRate, 30);
+      const fps = cap(constraints.frameRate, 60);
       const canvas = document.createElement("canvas");
       canvas.width = cap(constraints.width, width);
       canvas.height = cap(constraints.height, height);
@@ -66,16 +69,52 @@ async function instrument(page: Page, width = 2560, height = 1440) {
         ctx.fillText(`Linha de teste ${line + 1}  |  2 560 × 1 440  |  A / B / C`, 52, 150 + line * 38);
       }
       const stream = canvas.captureStream(fps);
-      const track = stream.getVideoTracks()[0];
-      let frame = 0;
-      const timer = setInterval(() => {
-        if (track.readyState === "ended") { clearInterval(timer); return; }
+      const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
+      const capture = { track, options, generated: 0 };
+      const period = 1_000 / fps;
+      let next = performance.now();
+      let scene: typeof window.screenTest.scene;
+      function draw(now: number) {
+        if (track.readyState === "ended") return;
+        requestAnimationFrame(draw);
+        if (now + 0.5 < next) return;
+        next += Math.max(1, Math.floor((now - next) / period) + 1) * period;
+        const nextScene = window.screenTest.scene ?? "motion";
+        if (nextScene === "static" && scene === nextScene) return;
+        scene = nextScene;
+        const frame = ++capture.generated;
+        const top = Math.min(590, canvas.height * 0.55);
+        const area = canvas.height - top;
+        ctx.save();
+        ctx.translate(0, top);
         ctx.fillStyle = "#e2eafa";
-        ctx.fillRect(40, 610, Math.min(600, canvas.width - 80), 50);
+        ctx.fillRect(0, 0, canvas.width, area);
         ctx.fillStyle = "#14213b";
-        ctx.fillText(`Quadro de teste ${++frame}`, 52, 645);
-      }, 1000 / fps);
-      captures.push({ track, options });
+        if (scene === "static") ctx.fillText("Texto estático · dados de teste", 52, 30);
+        else {
+          // Scrolling rows, rapid content changes, continuous motion and a rotating wireframe.
+          for (let row = 0; row < Math.ceil(area / 30); row++) {
+            const y = (row * 30 - frame % 30 + area) % area;
+            ctx.fillText(`Linha ${row + Math.floor(frame / 30)} · ${Math.floor(frame / 6) % 2 ? "A / B / C" : "X / Y / Z"}`, 52, y);
+          }
+          ctx.fillRect(canvas.width * 0.38 + (frame * 9) % (canvas.width * 0.26), area * 0.15, 46, 46);
+          ctx.translate(canvas.width * 0.8, area / 2);
+          ctx.rotate(frame / 24);
+          const size = Math.min(90, area / 4);
+          ctx.strokeRect(-size, -size, size * 2, size * 2);
+          ctx.strokeRect(-size * 0.65, -size * 0.65, size * 2, size * 2);
+          ctx.beginPath();
+          for (const x of [-size, size]) for (const y of [-size, size]) {
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + size * 0.35, y + size * 0.35);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+        track.requestFrame();
+      }
+      requestAnimationFrame(draw);
+      captures.push(capture);
       return stream;
     };
   }, { width, height });
@@ -126,6 +165,250 @@ async function enableMic(page: Page) {
   const mic = page.getByRole("button", { name: "Microfone", exact: true });
   await mic.click();
   await expect(mic).toHaveAttribute("aria-pressed", "true");
+}
+
+test("a fonte sintética em movimento sustenta cadência próxima de 60 FPS em Full HD", async ({ page }) => {
+  await instrument(page, 1920, 1080);
+  const url = "http://127.0.0.1:3102/fonte-de-teste";
+  await page.route(url, (route) => route.fulfill({ contentType: "text/html", body: '<button>Iniciar fonte de teste</button><video muted autoplay></video>' }));
+  await page.goto(url);
+  await page.evaluate(() => {
+    document.querySelector("button")!.onclick = async () => {
+      document.querySelector("video")!.srcObject = await navigator.mediaDevices.getDisplayMedia({
+        video: { width: 1920, height: 1080, frameRate: 60 },
+      });
+    };
+  });
+  await page.getByRole("button").click();
+  await expect.poll(() => page.locator("video").evaluate((element: HTMLVideoElement) => element.videoWidth)).toBe(1920);
+  const fps = await page.locator("video").evaluate((element: HTMLVideoElement) => new Promise<number>((resolve) => {
+    element.requestVideoFrameCallback((start, first) => {
+      const measure: VideoFrameRequestCallback = (now, current) => {
+        if (now - start >= 3000) resolve((current.presentedFrames - first.presentedFrames) * 1000 / (now - start));
+        else element.requestVideoFrameCallback(measure);
+      };
+      element.requestVideoFrameCallback(measure);
+    });
+  }));
+  console.log("FPS apresentado pela fonte sintética Full HD (3 s)", fps);
+  expect(fps).toBeGreaterThanOrEqual(50);
+});
+
+async function performanceSnapshot(page: Page) {
+  return page.evaluate(async () => {
+    const streams = [];
+    const encodings = [];
+    for (const peer of window.screenTest.peers) {
+      if (peer.connectionState !== "connected") continue;
+      const report = await peer.getStats();
+      for (const sender of peer.getSenders()) {
+        if (sender.track?.kind === "video") encodings.push({
+          degradation: sender.getParameters().degradationPreference, layers: sender.getParameters().encodings,
+        });
+      }
+      for (const entry of report.values()) {
+        if (!["media-source", "inbound-rtp", "outbound-rtp"].includes(entry.type)) continue;
+        const kind = entry.kind ?? entry.mediaType;
+        if (kind !== "video" && !(kind === "audio" && entry.type === "inbound-rtp")) continue;
+        const transport = report.get(entry.transportId);
+        const pair = report.get(transport?.selectedCandidatePairId);
+        streams.push({
+          id: entry.id as string, type: entry.type as string, kind: kind as string, rid: entry.rid,
+          time: entry.timestamp as number, width: entry.frameWidth ?? entry.width, height: entry.frameHeight ?? entry.height,
+          frames: (entry.framesEncoded ?? entry.framesDecoded ?? entry.frames) as number | undefined,
+          bytes: (entry.bytesSent ?? entry.bytesReceived) as number | undefined,
+          processing: (entry.totalEncodeTime ?? entry.totalDecodeTime) as number | undefined,
+          packets: entry.packetsReceived as number | undefined, loss: entry.packetsLost,
+          dropped: entry.framesDropped, concealedSamples: entry.concealedSamples, limitation: entry.qualityLimitationReason,
+          rtt: pair?.currentRoundTripTime, protocol: report.get(pair?.localCandidateId)?.protocol,
+          codec: report.get(entry.codecId)?.mimeType,
+        });
+      }
+    }
+    const capture = window.screenTest.captures.at(-1);
+    const element = document.querySelector<HTMLVideoElement>("video");
+    const bounds = element?.getBoundingClientRect();
+    return {
+      streams, encodings, generated: capture?.generated, capture: capture?.track.getSettings(),
+      viewport: [innerWidth, innerHeight], dpr: devicePixelRatio,
+      element: bounds && [Math.round(bounds.width), Math.round(bounds.height)],
+      rendered: element && [element.videoWidth, element.videoHeight], fullscreen: !!document.fullscreenElement,
+      time: performance.now(),
+    };
+  });
+}
+
+type Snapshot = Awaited<ReturnType<typeof performanceSnapshot>>;
+
+function interval(before: Snapshot, after: Snapshot) {
+  return {
+    ...after,
+    generatedFps: before.generated !== undefined && after.generated !== undefined
+      ? (after.generated - before.generated) * 1000 / (after.time - before.time) : undefined,
+    streams: after.streams.map((stream) => {
+      const first = before.streams.find(({ id }) => id === stream.id);
+      const seconds = first ? (stream.time - first.time) / 1000 : 0;
+      const difference = (field: "frames" | "bytes" | "packets" | "processing") => {
+        const a = first?.[field];
+        const b = stream[field];
+        return a !== undefined && b !== undefined && b >= a ? b - a : undefined;
+      };
+      const frames = difference("frames");
+      const bytes = difference("bytes");
+      const processing = difference("processing");
+      return {
+        ...stream, seconds, fps: seconds && frames !== undefined ? frames / seconds : undefined,
+        kbps: seconds && bytes !== undefined ? bytes * 8 / seconds / 1000 : undefined,
+        audioPackets: stream.kind === "audio" ? difference("packets") : undefined,
+        processingMs: frames && processing !== undefined ? processing * 1000 / frames : undefined,
+      };
+    }),
+  };
+}
+
+function trafficControl(pid: string, ...args: string[]) {
+  if (!/^[1-9]\d*$/.test(pid)) throw new Error("PID do contêiner LiveKit inválido");
+  return execFileSync("sudo", ["-n", "nsenter", "--target", pid, "--net", "--", "tc", ...args], {
+    encoding: "utf8", timeout: 5_000,
+  });
+}
+
+function netemCounters(pid: string) {
+  const queues = JSON.parse(trafficControl(pid, "-s", "-j", "qdisc", "show", "dev", "eth0")) as {
+    kind: string; handle: string; packets: number; drops: number;
+  }[];
+  const queue = queues.find(({ kind, handle }) => kind === "netem" && handle === "30:");
+  if (!queue) throw new Error("Fila NetEm de teste indisponível");
+  return { packets: queue.packets, drops: queue.drops };
+}
+
+for (const [quality, width, height, fps] of [
+  ["economical", 1280, 720, 30], ["balanced", 1920, 1080, 30], ["fluid", 1920, 1080, 60],
+  ["sharp", 2560, 1440, 30], ["ultra", 3840, 2160, 30],
+] as const) {
+  test(`Desempenho sintético · ${quality} ${width}x${height}@${fps}`, async ({ meetingPages }, testInfo) => {
+    const host = await meetingPages.newPage();
+    const guest = await meetingPages.newPage();
+    const second = quality === "fluid" ? await meetingPages.newPage() : undefined;
+    const viewers = second ? [guest, second] : [guest];
+    const pages = [host, ...viewers];
+    await Promise.all(pages.map((page) => instrument(page, width, height)));
+    await guest.setViewportSize(quality === "ultra" ? { width: 2560, height: 1440 } : { width: 1920, height: 1080 });
+    if (second) await second.setViewportSize({ width: 960, height: 720 });
+    await create(host, meetingPages.rooms, "Apresentador de desempenho");
+    const link = await invite(host);
+    await join(guest, link, "Espectador de desempenho", true);
+    if (second) await join(second, link, "Segundo espectador de desempenho");
+    await enableMic(host);
+    await profile(host).selectOption(quality);
+    await share(host);
+    await Promise.all(viewers.map(receive));
+    const observed = await performanceSnapshot(host);
+    expect(observed.capture).toMatchObject({ width, height, frameRate: fps });
+    const windows: { phase: string; samples: ReturnType<typeof interval>[][] }[] = [];
+    async function measure(phase: string, count = 3) {
+      const samples = [];
+      let before = await Promise.all(pages.map(performanceSnapshot));
+      for (let index = 0; index < count; index++) {
+        await delay(2500);
+        const after = await Promise.all(pages.map(performanceSnapshot));
+        samples.push(after.map((entry, page) => interval(before[page], entry)));
+        before = after;
+      }
+      windows.push({ phase, samples });
+      return samples;
+    }
+    await delay(2000);
+    const normal = await measure("movimento · convencional");
+    await guest.getByRole("button", { name: "Tela cheia", exact: true }).click();
+    await expect(guest.getByRole("button", { name: "Sair da tela cheia" })).toBeVisible();
+    await delay(2000);
+    const fullscreen = await measure("movimento · tela cheia");
+    if (quality === "sharp") {
+      await guest.getByRole("button", { name: "Sair da tela cheia" }).click();
+      const cdp = await guest.context().newCDPSession(guest);
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 2, mobile: false });
+      try {
+        await expect.poll(() => guest.evaluate(() => devicePixelRatio)).toBe(2);
+        await delay(2000);
+        await measure("movimento · convencional · DPR 2", 2);
+      } finally {
+        await cdp.send("Emulation.clearDeviceMetricsOverride");
+        await cdp.detach();
+      }
+    }
+    await host.evaluate(() => { window.screenTest.scene = "static"; });
+    await measure("texto, planilha e desenho · estático", 2);
+
+    const netem: { latency: number; packets: number; drops: number }[] = [];
+    const liveKitPid = process.env.SE_CONNECT_TEST_LIVEKIT_PID;
+    if (second && liveKitPid) {
+      await host.evaluate(() => { window.screenTest.scene = "motion"; });
+      // Shape only the LiveKit container's outbound UDP media. HTTP signaling and the host are outside this queue.
+      trafficControl(liveKitPid, "qdisc", "add", "dev", "eth0", "root", "handle", "1:", "prio",
+        "bands", "3", "priomap", ...Array<string>(16).fill("0"));
+      try {
+        for (const latency of [60, 140]) {
+          trafficControl(liveKitPid, "qdisc", "replace", "dev", "eth0", "parent", "1:3", "handle", "30:", "netem",
+            "limit", "120", "delay", `${latency}ms`, "15ms", "loss", "2%", "rate", "1600kbit");
+          if (latency === 60) trafficControl(liveKitPid, "filter", "add", "dev", "eth0", "protocol", "ip", "parent", "1:",
+            "prio", "1", "u32", "match", "ip", "protocol", "17", "0xff", "match", "ip", "sport", "7882", "0xffff", "flowid", "1:3");
+          await delay(2000);
+          const before = netemCounters(liveKitPid);
+          await measure(`rede · ${latency} ms configurados · 1,6 Mbit/s · 2% de perda`, 2);
+          const after = netemCounters(liveKitPid);
+          netem.push({ latency, packets: after.packets - before.packets, drops: after.drops - before.drops });
+        }
+      } finally {
+        trafficControl(liveKitPid, "qdisc", "del", "dev", "eth0", "root", "handle", "1:");
+      }
+      await measure("rede · após remoção da restrição", 2);
+    }
+
+    const report = { quality, requested: { width, height, fps }, windows, netem };
+    await testInfo.attach(`streaming-${quality}.json`, { body: JSON.stringify(report, null, 2), contentType: "application/json" });
+    for (const { phase, samples } of windows) {
+      const summary = pages.map((_, index) => {
+        const windows = samples.map((sample) => sample[index]);
+        const video = windows.map(({ streams }) => streams
+          .filter((entry) => entry.kind === "video" && entry.type === (index ? "inbound-rtp" : "outbound-rtp") && (entry.fps ?? 0) > 0)
+          .sort((a, b) => b.width * b.height - a.width * a.height)[0]);
+        const range = (values: (number | undefined)[]) => {
+          const known = values.filter((value) => value !== undefined);
+          return known.length ? { mean: known.reduce((sum, value) => sum + value, 0) / known.length, min: Math.min(...known), max: Math.max(...known) } : undefined;
+        };
+        return {
+          element: windows.at(-1)?.element, viewport: windows.at(-1)?.viewport, dpr: windows.at(-1)?.dpr,
+          dimensions: video.map((entry) => entry && [entry.width, entry.height]),
+          captureFps: range(windows.map(({ streams }) => streams.find(({ type }) => type === "media-source")?.fps)),
+          generatedFps: range(windows.map(({ generatedFps }) => generatedFps)),
+          rtpFps: range(video.map((entry) => entry?.fps)), kbps: range(video.map((entry) => entry?.kbps)),
+          loss: video.map((entry) => entry?.loss), dropped: video.map((entry) => entry?.dropped),
+          rtt: range(video.map((entry) => entry?.rtt)),
+          audioPackets: windows.map(({ streams }) => streams.filter(({ kind }) => kind === "audio").map(({ audioPackets }) => audioPackets)),
+        };
+      });
+      console.log("Desempenho sintético", JSON.stringify({ quality, phase, summary }));
+    }
+    if (netem.length) {
+      console.log("Rede sintética NetEm", JSON.stringify(netem));
+      for (const { packets, drops } of netem) {
+        expect(packets, "pacotes UDP de mídia que passaram pelo NetEm").toBeGreaterThan(0);
+        expect(drops, "pacotes descartados pelo NetEm durante a janela").toBeGreaterThan(0);
+      }
+    }
+
+    expect(fullscreen[0][1].element?.[0] ?? 0).toBeGreaterThan(normal[0][1].element?.[0] ?? 0);
+    for (const samples of [normal, fullscreen]) {
+      expect(samples.some((sample) => sample[1].streams.some(({ codec, fps }) => codec === "video/VP8" && (fps ?? 0) > 0))).toBe(true);
+    }
+    const audioWindows = windows.filter(({ phase }) => phase.startsWith("movimento") || phase.startsWith("rede"));
+    for (const { samples } of audioWindows) {
+      for (const page of [0, 1]) {
+        expect(samples.some((sample) => sample[page].streams.some(({ audioPackets }) => (audioPackets ?? 0) > 0))).toBe(true);
+      }
+    }
+  });
 }
 
 test("serializa pedidos reais, bloqueia a apresentação ocupada e permite a troca após revogar", async ({ meetingPages }) => {
@@ -227,7 +510,11 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
     const { width, height, frameRate } = track.getSettings();
     return { settings: { width, height, frameRate }, videoConstraints: options.video, audio: options.audio, hint: track.contentHint };
   });
-  expect(captured).toMatchObject({ settings: { width: 2560, height: 1440, frameRate: 15 }, audio: false, hint: "detail" });
+  expect(captured).toMatchObject({
+    settings: { width: 2560, height: 1440, frameRate: 30 },
+    videoConstraints: { width: { max: 2560 }, height: { max: 1440 }, frameRate: { max: 30 } },
+    audio: false, hint: "detail",
+  });
   const before = (await mediaStats(guest, "video", "inbound-rtp"))!;
   await expect.poll(async () => (await mediaStats(guest, "video", "inbound-rtp"))?.frames ?? 0).toBeGreaterThan(before.frames + 10);
   const after = (await mediaStats(guest, "video", "inbound-rtp"))!;
@@ -253,6 +540,7 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
   await guest.screenshot({ path: "artifacts/visual/screen-sharing-active.png", fullPage: true });
   await guest.getByRole("button", { name: "Tela cheia", exact: true }).click();
   await expect(guest.getByRole("button", { name: "Sair da tela cheia" })).toBeVisible();
+  await expect(guest.getByText("Recebido", { exact: true })).toBeVisible();
   expect(await guest.evaluate(() => !!document.fullscreenElement || !!document.querySelector('[role="dialog"][aria-modal="true"]'))).toBe(true);
   await guest.screenshot({ path: "artifacts/visual/screen-sharing-fullscreen.png" });
   await guest.getByRole("button", { name: "Sair da tela cheia" }).click();

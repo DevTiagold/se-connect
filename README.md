@@ -2,7 +2,7 @@
 
 O Se Connect é uma plataforma de reuniões temporárias pelo navegador, sem contas. Crie uma sala no LiveKit self-hosted e convide participantes por link ou código. A sala exibe quem está conectado e quem está falando. O microfone começa desligado, com opção de ativá-lo na pré-entrada ou durante a reunião.
 
-Em desenvolvimento local, a sala também oferece compartilhamento experimental de tela. Selecione **Qualidade da tela**, use **Compartilhar tela** para reservar a apresentação e **Selecionar tela** para escolher a origem no navegador. Os demais participantes acompanham o estado da apresentação e podem abrir o vídeo em tela cheia. [Guia de compartilhamento](docs/SCREEN_SHARING.md) · [Controle de apresentação e seus limites](docs/EXCLUSIVE_SCREEN_SHARING.md).
+Em desenvolvimento local, a sala também oferece compartilhamento experimental de tela. Selecione **Qualidade da tela**, use **Compartilhar tela** para reservar a apresentação e **Selecionar tela** para escolher a origem no navegador. O padrão Equilibrado solicita até 1080p a 30 FPS. Alta fluidez solicita até 1080p a 60 FPS. Os demais participantes podem abrir a apresentação em tela cheia e consultar as métricas do navegador. [Guia de compartilhamento](docs/SCREEN_SHARING.md) · [Desempenho e homologação](docs/STREAMING_PERFORMANCE.md) · [Controle de apresentação e seus limites](docs/EXCLUSIVE_SCREEN_SHARING.md).
 
 ## Pré-requisitos no Windows
 

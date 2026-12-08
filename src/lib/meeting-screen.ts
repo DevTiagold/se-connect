@@ -1,21 +1,50 @@
 import {
-  ConnectionState, RoomEvent, ScreenSharePresets, Track, TrackEvent,
-  type LocalTrack, type RemoteTrackPublication, type Room, type TrackPublishOptions,
+  ConnectionState, RoomEvent, ScreenSharePresets, Track, TrackEvent, VideoPreset,
+  type LocalTrack, type RemoteTrackPublication, type Room, type ScreenShareCaptureOptions, type TrackPublishOptions,
 } from "livekit-client";
 import { requestProof } from "./room-client";
 import type { PresentationAction, PresentationStatus } from "./room-contract";
 
-export const screenProfiles = {
-  economical: { label: "Econômico", width: 1280, height: 720, fps: 15, bitrate: 1_500_000, lower: ScreenSharePresets.h360fps3 },
-  balanced: { label: "Equilibrado", width: 1920, height: 1080, fps: 30, bitrate: 5_000_000, lower: ScreenSharePresets.h720fps5 },
-  sharp: { label: "Alta nitidez", width: 2560, height: 1440, fps: 15, bitrate: 6_000_000, lower: ScreenSharePresets.h720fps15 },
-  ultra: { label: "Ultra HD", width: 3840, height: 2160, fps: 15, bitrate: 8_000_000, lower: ScreenSharePresets.h1080fps15 },
-} as const;
+type ScreenProfileOptions = {
+  label: string;
+  width: number;
+  height: number;
+  fps: number;
+  bitrate: number;
+  lower: VideoPreset;
+  contentHint?: ScreenShareCaptureOptions["contentHint"];
+  degradationPreference: RTCDegradationPreference;
+};
+
+export const screenProfiles: Record<"economical" | "balanced" | "fluid" | "sharp" | "ultra", ScreenProfileOptions> = {
+  economical: {
+    label: "Econômico", width: 1280, height: 720, fps: 30, bitrate: 2_500_000,
+    lower: new VideoPreset(640, 360, 650_000, 15), degradationPreference: "balanced",
+  },
+  balanced: {
+    label: "Equilibrado", width: 1920, height: 1080, fps: 30, bitrate: 5_000_000,
+    lower: new VideoPreset(1280, 720, 1_800_000, 24), degradationPreference: "balanced",
+  },
+  fluid: {
+    label: "Alta fluidez", width: 1920, height: 1080, fps: 60, bitrate: 8_000_000,
+    lower: new VideoPreset(1280, 720, 3_000_000, 30), contentHint: "motion", degradationPreference: "maintain-framerate",
+  },
+  sharp: {
+    label: "Alta nitidez", width: 2560, height: 1440, fps: 30, bitrate: 8_000_000,
+    lower: new VideoPreset(1280, 720, 2_500_000, 24), contentHint: "detail", degradationPreference: "maintain-resolution",
+  },
+  ultra: {
+    label: "Ultra HD", width: 3840, height: 2160, fps: 30, bitrate: 12_000_000,
+    lower: new VideoPreset(1920, 1080, 4_000_000, 24), contentHint: "detail", degradationPreference: "maintain-resolution",
+  },
+};
 
 export type ScreenProfile = keyof typeof screenProfiles;
 export const defaultScreenProfile: ScreenProfile = "balanced";
 
-export type Presentation = { identity: string; name: string; local: boolean; track?: Track };
+export type Presentation =
+  | { identity: string; name: string; local: true; track: LocalTrack; profile: ScreenProfile }
+  | { identity: string; name: string; local: false; track?: Track };
 export type ScreenState = {
   profile: ScreenProfile;
   available: boolean;
@@ -83,7 +112,7 @@ export class MeetingScreen {
     const local = this.room.localParticipant;
     const { status } = this.state;
     const presenter = status.phase === "active" || status.phase === "starting" ? status.presenter : undefined;
-    const own = !!this.capture && local.getTrackPublication(Track.Source.ScreenShare)?.track === this.capture;
+    const own = this.capture && local.getTrackPublication(Track.Source.ScreenShare)?.track === this.capture ? this.capture : undefined;
     const remote = presenter && this.room.remoteParticipants.get(presenter.identity);
     const publication = remote?.getTrackPublication(Track.Source.ScreenShare);
     const selected = publication?.kind === Track.Kind.Video && !publication.isMuted ? publication : undefined;
@@ -93,11 +122,11 @@ export class MeetingScreen {
       previous?.setSubscribed(false);
     }
     if (selected && !selected.isDesired) selected.setSubscribed(true);
-    const presentation = own
-      ? { identity: local.identity, name: local.name ?? "Participante", local: true, track: this.capture }
+    const presentation: Presentation | undefined = own
+      ? { identity: local.identity, name: local.name ?? "Participante", local: true, track: own, profile: this.state.profile }
       : presenter && presenter.identity !== local.identity && (selected || status.phase === "active")
         ? { ...presenter, local: false, track: selected?.track } : undefined;
-    this.update({ sharing: own, presentation });
+    this.update({ sharing: !!own, presentation });
   };
 
   private refresh = async () => {
@@ -148,10 +177,14 @@ export class MeetingScreen {
     this.update({ pending: true, ready: false, operation: "starting", message: "" });
     let video: LocalTrack | undefined;
     try {
+      const limits: MediaTrackConstraints & ScreenShareCaptureOptions["video"] = {
+        width: { max: profile.width }, height: { max: profile.height }, frameRate: { max: profile.fps },
+      };
       // This runs directly from the second click, before any asynchronous permission request.
       const tracks = await this.room.localParticipant.createScreenTracks({
-        audio: false, systemAudio: "exclude", selfBrowserSurface: "exclude", contentHint: "detail",
-        resolution: { width: profile.width, height: profile.height, frameRate: profile.fps },
+        audio: false, systemAudio: "exclude", selfBrowserSurface: "exclude", contentHint: profile.contentHint,
+        // The SDK's nonzero resolution preset overwrites width and height with ideal constraints.
+        resolution: ScreenSharePresets.original.resolution, video: limits,
       });
       video = tracks.find((track) => track.kind === Track.Kind.Video);
       for (const track of tracks) if (track !== video) track.stop();
@@ -172,7 +205,7 @@ export class MeetingScreen {
         source: Track.Source.ScreenShare, videoCodec: "vp8", simulcast: true,
         screenShareEncoding: { maxBitrate: profile.bitrate, maxFramerate: profile.fps, priority: "medium" },
         screenShareSimulcastLayers: [profile.lower],
-        degradationPreference: "maintain-resolution",
+        degradationPreference: profile.degradationPreference,
       };
       await this.room.localParticipant.publishTrack(video, options);
       if (this.capture !== video) await this.room.localParticipant.unpublishTrack(video).catch(() => {});
