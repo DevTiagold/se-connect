@@ -1,36 +1,45 @@
 "use client";
 
 import { Maximize, Minimize, Monitor } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { IconButton } from "@/components/ui/icon-button";
-import type { Presentation } from "@/lib/meeting-screen";
+import { screenProfiles, type Presentation } from "@/lib/meeting-screen";
+import { readPresentationStats, type VideoMeasurement } from "@/lib/presentation-stats";
 import type { Track } from "livekit-client";
 
-type Observation = { width?: number; height?: number; fps?: number; bitrate: number; loss?: number };
+function formatVideo({ width, height, fps }: VideoMeasurement) {
+  const dimensions = width && height ? `${width} × ${height}` : "dimensões indisponíveis";
+  return `${dimensions} · ${fps === undefined ? "FPS indisponível" : `${fps.toFixed(1).replace(".", ",")} FPS`}`;
+}
 
-function PresentationStats({ track, local }: { track: Track; local: boolean }) {
+function PresentationStats({ presentation, track, video }: {
+  presentation: Presentation;
+  track: Track;
+  video: RefObject<HTMLVideoElement | null>;
+}) {
+  const { local } = presentation;
   const [open, setOpen] = useState(false);
-  const [sample, setSample] = useState<Observation>();
+  const [sample, setSample] = useState<ReturnType<typeof readPresentationStats>>();
+  const [viewport, setViewport] = useState<string>();
 
   useEffect(() => {
     if (!open) return;
     let active = true;
     let reading = false;
+    let previous: RTCStatsReport | undefined;
     async function read() {
       if (reading) return;
       reading = true;
       try {
         const report = await track.getRTCStatsReport();
-        const video = [...(report?.values() ?? [])].filter((entry) =>
-          entry.type === (local ? "outbound-rtp" : "inbound-rtp") && (entry.kind ?? entry.mediaType) === "video" && entry.frameWidth,
-        ).sort((a, b) => b.frameWidth * b.frameHeight - a.frameWidth * a.frameHeight)[0];
-        const loss = local && video?.remoteId ? report?.get(video.remoteId)?.packetsLost : video?.packetsLost;
-        if (active) setSample({
-          width: video?.frameWidth, height: video?.frameHeight, fps: video?.framesPerSecond,
-          bitrate: track.currentBitrate, loss,
-        });
+        if (!active) return;
+        const box = video.current?.getBoundingClientRect();
+        if (box) setViewport(`${Math.round(box.width)} × ${Math.round(box.height)} px CSS · janela ${window.innerWidth} × ${window.innerHeight} · DPR ${window.devicePixelRatio}`);
+        setSample(report ? readPresentationStats(report, previous, local) : undefined);
+        previous = report;
       } catch {
         if (active) setSample(undefined);
+        previous = undefined;
       } finally {
         reading = false;
       }
@@ -38,33 +47,43 @@ function PresentationStats({ track, local }: { track: Track; local: boolean }) {
     void read();
     const timer = window.setInterval(read, 2_000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [local, open, track]);
+  }, [local, open, track, video]);
+
+  const requested = local ? screenProfiles[presentation.profile] : undefined;
+  const settings = local && open ? track.mediaStreamTrack?.getSettings() : undefined;
+  const captured = sample?.captured;
+  const metrics = [
+    requested && ["Solicitado (teto)", formatVideo(requested)],
+    local && ["Captura", formatVideo({ width: captured?.width ?? settings?.width, height: captured?.height ?? settings?.height, fps: captured?.fps })],
+    settings?.frameRate !== undefined && ["FPS configurado na origem", settings.frameRate.toFixed(1).replace(".", ",")],
+    sample && [local ? "Codificado" : "Recebido", formatVideo(sample.video)],
+    sample?.bitrate !== undefined && [local ? "Bitrate total de vídeo" : "Bitrate recebido", `${Math.round(sample.bitrate / 1000)} kbps`],
+    sample?.loss !== undefined && ["Pacotes perdidos", sample.loss],
+    sample?.dropped !== undefined && ["Quadros descartados", sample.dropped],
+    sample?.processingMs !== undefined && [local ? "Codificação por quadro" : "Decodificação por quadro", `${sample.processingMs.toFixed(1).replace(".", ",")} ms`],
+    sample?.limitation === "cpu" && ["Limitação do codificador", "CPU"],
+    sample?.limitation === "bandwidth" && ["Limitação do codificador", "Largura de banda"],
+    sample?.rtt !== undefined && ["RTT", `${Math.round(sample.rtt * 1000)} ms`],
+    !local && viewport && ["Exibição", viewport],
+  ];
 
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)} className="text-sm text-room-muted">
+    <details onToggle={(event) => setOpen(event.currentTarget.open)} className="max-h-[25vh] overflow-auto text-sm text-room-muted">
       <summary className="focus-ring w-fit cursor-pointer rounded">Métricas da apresentação</summary>
-      {sample ? (
+      {open && <>
         <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-          <div><dt className="inline">{local ? "Enviado" : "Recebido"} </dt><dd className="inline">
-            {sample.width && sample.height ? `${sample.width} × ${sample.height}` : "dimensões aguardando dados"}
-            {sample.fps !== undefined && ` · ${sample.fps} FPS`}
-          </dd></div>
-          {local && <div><dt className="inline">Captura </dt><dd className="inline">
-            {(() => {
-              const { width, height, frameRate } = track.mediaStreamTrack.getSettings();
-              return width && height ? `${width} × ${height}${frameRate ? ` · ${Math.round(frameRate)} FPS` : ""}` : "aguardando dados";
-            })()}
-          </dd></div>}
-          <div><dt className="inline">Bitrate </dt><dd className="inline">{Math.round(sample.bitrate / 1000)} kbps</dd></div>
-          {sample.loss !== undefined && <div><dt className="inline">Pacotes perdidos </dt><dd className="inline">{sample.loss}</dd></div>}
+          {metrics.map((metric) => metric && <div key={metric[0]}>
+            <dt className="inline font-medium">{metric[0]}</dt>{" "}
+            <dd className="inline">{metric[1]}</dd>
+          </div>)}
         </dl>
-      ) : <p>Aguardando métricas do navegador…</p>}
+        {!sample && <p>Aguardando estatísticas RTP…</p>}
+      </>}
     </details>
   );
 }
 
-function SharedVideo({ track }: { track: Track }) {
-  const video = useRef<HTMLVideoElement>(null);
+function SharedVideo({ track, video }: { track: Track; video: RefObject<HTMLVideoElement | null> }) {
   useEffect(() => {
     const element = video.current!;
     track.attach(element);
@@ -72,13 +91,14 @@ function SharedVideo({ track }: { track: Track }) {
       track.detach(element);
       element.srcObject = null;
     };
-  }, [track]);
+  }, [track, video]);
   return <video ref={video} muted autoPlay playsInline aria-label="Vídeo da tela compartilhada"
     className="h-full max-h-full w-full object-contain" />;
 }
 
 function ActivePresentation({ presentation }: { presentation: Presentation }) {
   const stage = useRef<HTMLElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -95,9 +115,13 @@ function ActivePresentation({ presentation }: { presentation: Presentation }) {
     expandButton.current?.focus();
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") setExpanded(false);
-      if (event.key === "Tab") {
+      if (event.key !== "Tab") return;
+      const button = expandButton.current;
+      const summary = stage.current?.querySelector("summary");
+      if (!button || !summary) return;
+      if ((event.shiftKey && document.activeElement === button) || (!event.shiftKey && document.activeElement === summary)) {
         event.preventDefault();
-        expandButton.current?.focus();
+        (event.shiftKey ? summary : button).focus();
       }
     }
     document.addEventListener("keydown", onKey);
@@ -135,10 +159,11 @@ function ActivePresentation({ presentation }: { presentation: Presentation }) {
           onClick={() => void toggleFullscreen()} />}
       </div>
       <div className={`min-h-0 overflow-hidden rounded-xl bg-black ${enlarged ? "flex-1" : "aspect-video"}`}>
-        {presentation.track ? <SharedVideo track={presentation.track} />
+        {presentation.track ? <SharedVideo track={presentation.track} video={video} />
           : <p className="grid h-full place-items-center p-4 text-center text-sm text-room-muted">Carregando apresentação…</p>}
       </div>
-      {!enlarged && presentation.track && <PresentationStats track={presentation.track} local={presentation.local} />}
+      {presentation.track && <PresentationStats key={presentation.track.mediaStreamTrack?.id}
+        track={presentation.track} presentation={presentation} video={video} />}
     </section>
   );
 }

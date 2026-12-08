@@ -31,7 +31,11 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
 
   useEffect(() => {
     const abort = new AbortController();
-    const client = new Room({ publishDefaults: voicePublishDefaults, adaptiveStream: !!screenSharing, dynacast: !!screenSharing });
+    const client = new Room({
+      publishDefaults: voicePublishDefaults,
+      adaptiveStream: screenSharing ? { pixelDensity: "screen" } : false,
+      dynacast: !!screenSharing,
+    });
     const media = new MeetingAudio(client, setAudio);
     const presentation = screenSharing ? new MeetingScreen(client, setScreen,
       (action) => roomRequest(roomApi(roomId), action, AbortSignal.timeout(15_000))) : undefined;
