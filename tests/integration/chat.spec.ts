@@ -2,8 +2,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import type { Room } from "livekit-client";
+import { AccessToken, TokenVerifier, TrackSource } from "livekit-server-sdk";
 import { chatMaxLength, chatTopic } from "../../src/lib/meeting-chat";
 import type { RoomConnection } from "../../src/lib/room-contract";
+import { readLiveKitConfig } from "../../src/server/livekit/config";
+import { liveKitAdmin } from "../../src/server/livekit/admin";
 import { connected, connection, create, invite, join, meetingTest as test, participants } from "./meeting-browser";
 
 const log = (page: Page) => page.getByRole("log", { name: "Mensagens da reunião" });
@@ -122,17 +125,73 @@ test("isolamento por sala, ordenação, validação e autoria com pacotes do SDK
   await client.evaluate((room: Room) => room.disconnect());
 });
 
+test("recupera o chat ao recarregar uma sala cujo ingresso usou uma credencial anterior à concessão de dados", async ({ meetingPages }) => {
+  const [host, guest] = await Promise.all([meetingPages.newPage(), meetingPages.newPage()]);
+  const config = readLiveKitConfig();
+  const admin = liveKitAdmin(config);
+  const hostName = "Anfitriã com credencial anterior de teste";
+  const resumePath = "**/sala/*/api";
+  await host.route(resumePath, async (route) => {
+    if (route.request().method() !== "POST" || route.request().postDataJSON()?.action !== "resume") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    if (!response.ok()) { await route.fulfill({ response }); return; }
+    const admission: RoomConnection = await response.json();
+    // Replace only the initial LiveKit token with the grant issued before stage 08.
+    const legacy = new AccessToken(config.key, config.secret, { identity: admission.creatorId, name: hostName, ttl: 120 });
+    legacy.addGrant({
+      room: admission.roomId, roomJoin: true, canSubscribe: true, canPublish: true,
+      canPublishSources: [TrackSource.MICROPHONE], canPublishData: false, canUpdateOwnMetadata: false,
+    });
+    await route.fulfill({ response, json: { ...admission, token: await legacy.toJwt() } });
+  });
+  const id = await create(host, meetingPages.rooms, hostName);
+  await host.unroute(resumePath);
+  await join(guest, await invite(host), "Convidada de recuperação de teste");
+  const hostInfo = async () => (await admin.listParticipants(id)).find(({ name }) => name === hostName);
+  await expect.poll(async () => (await hostInfo())?.permission?.canPublishData).toBe(false);
+  const identity = (await hostInfo())!.identity;
+  await editor(host).fill("Rascunho com permissão anterior");
+  await editor(host).press("Enter");
+  await expect(host.getByRole("complementary", { name: "Chat da reunião" }).getByRole("alert"))
+    .toHaveText("O chat está indisponível nesta conexão.");
+  await expect(editor(host)).toHaveValue("Rascunho com permissão anterior");
+  await expect(log(guest).getByRole("listitem")).toHaveCount(0);
+
+  await host.reload();
+  await connected(host);
+  await expect.poll(async () => {
+    const participant = await hostInfo();
+    return { identity: participant?.identity, canPublishData: participant?.permission?.canPublishData,
+      sources: participant?.permission?.canPublishSources };
+  }).toEqual({ identity, canPublishData: true, sources: [TrackSource.MICROPHONE] });
+  await send(host, "Mensagem com a credencial atual");
+  await expect(log(guest).getByText("Mensagem com a credencial atual")).toBeVisible();
+  await send(guest, "Resposta após renovar o ingresso");
+  await expect(log(host).getByText("Resposta após renovar o ingresso")).toBeVisible();
+});
+
 test("desabilita o envio durante a reconexão de sinalização e conserva rascunho e histórico", async ({ meetingPages }) => {
   const [host, guest] = await Promise.all([meetingPages.newPage(), meetingPages.newPage()]);
+  const config = readLiveKitConfig();
+  const verifier = new TokenVerifier(config.key, config.secret);
+  const admin = liveKitAdmin(config);
   let signal: WebSocketRoute | undefined;
+  const accessTokens: string[] = [];
   const reconnect = Promise.withResolvers<void>();
-  await guest.routeWebSocket((url) => url.port === "7880" && /\/rtc(?:\/|$)/.test(url.pathname), async (socket) => {
+  await guest.routeWebSocket((url) => url.origin === config.browserUrl && /\/rtc(?:\/|$)/.test(url.pathname), async (socket) => {
     if (signal) await reconnect.promise;
+    const token = new URL(socket.url()).searchParams.get("access_token");
+    if (token) accessTokens.push(token);
     socket.connectToServer();
     signal = socket;
   });
-  await create(host, meetingPages.rooms, "Anfitriã de reconexão");
+  const id = await create(host, meetingPages.rooms, "Anfitriã de reconexão");
   await join(guest, await invite(host), "Convidado de reconexão");
+  const permissions = async () => (await admin.listParticipants(id)).map(({ permission }) => permission?.canPublishData);
+  await expect.poll(permissions).toEqual([true, true]);
   await send(host, "Mensagem antes da interrupção");
   await expect(log(guest).getByText("Mensagem antes da interrupção")).toBeVisible();
   await editor(guest).fill("Rascunho durante a reconexão");
@@ -146,6 +205,10 @@ test("desabilita o envio durante a reconexão de sinalização e conserva rascun
     reconnect.resolve();
   }
   await connected(guest);
+  await expect.poll(permissions).toEqual([true, true]);
+  expect(accessTokens.length >= 2 && accessTokens.at(-1) !== accessTokens[0]).toBe(true);
+  const renewed = await verifier.verify(accessTokens.at(-1)!);
+  expect(renewed.video).toMatchObject({ room: id, canPublishData: true, canPublishSources: ["microphone"] });
   await expect(log(guest).getByText("Mensagem antes da interrupção")).toBeVisible();
   await editor(guest).press("Enter");
   await expect(log(host).getByText("Rascunho durante a reconexão")).toBeVisible();

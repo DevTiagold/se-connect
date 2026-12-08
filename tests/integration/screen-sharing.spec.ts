@@ -493,9 +493,39 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
     await expect.poll(async () => (await mediaStats(page, "audio", "inbound-rtp"))?.packets ?? 0).toBeGreaterThan(0);
   }
   const audioBefore = await Promise.all([host, guest].map((page) => mediaStats(page, "audio", "inbound-rtp")));
-  await profile(host).selectOption("sharp");
-  await share(host);
   const admin = liveKitAdmin(readLiveKitConfig());
+  async function expectPermissions(screenPublished: boolean) {
+    await expect.poll(async () => (await admin.listParticipants(id))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(({ permission }) => ({
+        canPublishData: permission?.canPublishData,
+        canUpdateMetadata: permission?.canUpdateMetadata,
+        sources: permission?.canPublishSources,
+      })),
+    ).toEqual([
+      { canPublishData: true, canUpdateMetadata: false,
+        sources: screenPublished ? [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE] : [TrackSource.MICROPHONE] },
+      { canPublishData: true, canUpdateMetadata: false, sources: [TrackSource.MICROPHONE] },
+    ]);
+  }
+  async function exchangeChat(phase: string) {
+    for (const [sender, receiver] of [[host, guest], [guest, host]]) {
+      const label = sender === host ? "Mensagem do apresentador" : "Resposta do espectador";
+      const text = `${label} ${phase} · dados de teste`;
+      const editor = sender.getByRole("textbox", { name: "Mensagem", exact: true });
+      await editor.fill(text);
+      await editor.press("Enter");
+      await expect(receiver.getByRole("log", { name: "Mensagens da reunião" }).getByText(text)).toBeVisible();
+    }
+  }
+
+  await expectPermissions(false);
+  await exchangeChat("antes da apresentação");
+  await profile(host).selectOption("sharp");
+  await start(host).click();
+  await expect(choose(host)).toBeEnabled();
+  await expectPermissions(false);
+  await choose(host).click();
   const screenTracks = async () => (await admin.listParticipants(id)).flatMap(({ tracks }) =>
     tracks.filter(({ source }) => source === TrackSource.SCREEN_SHARE),
   );
@@ -528,13 +558,8 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
     capture: captured.settings, sent: [sender.width, sender.height], received: [after.width, after.height],
     receiveFps: Math.round((after.frames - before.frames) / elapsed), receiveKbps: kbps, codec: after.codec,
   }));
-  for (const [sender, receiver] of [[host, guest], [guest, host]]) {
-    const text = sender === host ? "Mensagem de teste durante a apresentação" : "Resposta de teste durante a apresentação";
-    const editor = sender.getByRole("textbox", { name: "Mensagem", exact: true });
-    await editor.fill(text);
-    await editor.press("Enter");
-    await expect(receiver.getByRole("log", { name: "Mensagens da reunião" }).getByText(text)).toBeVisible();
-  }
+  await expectPermissions(true);
+  await exchangeChat("durante a apresentação");
   await receive(guest);
   for (const [index, page] of [host, guest].entries()) {
     await expect.poll(async () => (await mediaStats(page, "audio", "inbound-rtp"))?.packets ?? 0)
@@ -564,10 +589,13 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
   await stop(host).click();
   await expect(waiting(guest)).toBeVisible();
   await expect.poll(async () => (await screenTracks()).length).toBe(0);
+  await expectPermissions(false);
+  await exchangeChat("depois da apresentação");
   expect(await host.evaluate(() => window.screenTest.captures[0].track.readyState)).toBe("ended");
 
   await profile(host).selectOption("economical");
   await share(host);
+  await video(guest).scrollIntoViewIfNeeded();
   await receive(guest);
   await host.evaluate(() => {
     const track = window.screenTest.captures.at(-1)!.track;
