@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/room-management, feat/audio-communication, feat/screen-sharing]
+    branches: [main, feat/room-management, feat/audio-communication, feat/screen-sharing, feat/exclusive-screen-sharing]
 
 permissions:
   contents: read
