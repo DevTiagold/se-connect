@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -265,6 +266,22 @@ function interval(before: Snapshot, after: Snapshot) {
   };
 }
 
+function trafficControl(pid: string, ...args: string[]) {
+  if (!/^[1-9]\d*$/.test(pid)) throw new Error("PID do contêiner LiveKit inválido");
+  return execFileSync("sudo", ["-n", "nsenter", "--target", pid, "--net", "--", "tc", ...args], {
+    encoding: "utf8", timeout: 5_000,
+  });
+}
+
+function netemCounters(pid: string) {
+  const queues = JSON.parse(trafficControl(pid, "-s", "-j", "qdisc", "show", "dev", "eth0")) as {
+    kind: string; handle: string; packets: number; drops: number;
+  }[];
+  const queue = queues.find(({ kind, handle }) => kind === "netem" && handle === "30:");
+  if (!queue) throw new Error("Fila NetEm de teste indisponível");
+  return { packets: queue.packets, drops: queue.drops };
+}
+
 for (const [quality, width, height, fps] of [
   ["economical", 1280, 720, 30], ["balanced", 1920, 1080, 30], ["fluid", 1920, 1080, 60],
   ["sharp", 2560, 1440, 30], ["ultra", 3840, 2160, 30],
@@ -276,7 +293,7 @@ for (const [quality, width, height, fps] of [
     const viewers = second ? [guest, second] : [guest];
     const pages = [host, ...viewers];
     await Promise.all(pages.map((page) => instrument(page, width, height)));
-    await guest.setViewportSize({ width: 1920, height: 1080 });
+    await guest.setViewportSize(quality === "ultra" ? { width: 2560, height: 1440 } : { width: 1920, height: 1080 });
     if (second) await second.setViewportSize({ width: 960, height: 720 });
     await create(host, meetingPages.rooms, "Apresentador de desempenho");
     const link = await invite(host);
@@ -307,29 +324,48 @@ for (const [quality, width, height, fps] of [
     await expect(guest.getByRole("button", { name: "Sair da tela cheia" })).toBeVisible();
     await delay(2000);
     const fullscreen = await measure("movimento · tela cheia");
+    if (quality === "sharp") {
+      await guest.getByRole("button", { name: "Sair da tela cheia" }).click();
+      const cdp = await guest.context().newCDPSession(guest);
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 2, mobile: false });
+      try {
+        await expect.poll(() => guest.evaluate(() => devicePixelRatio)).toBe(2);
+        await delay(2000);
+        await measure("movimento · convencional · DPR 2", 2);
+      } finally {
+        await cdp.send("Emulation.clearDeviceMetricsOverride");
+        await cdp.detach();
+      }
+    }
     await host.evaluate(() => { window.screenTest.scene = "static"; });
     await measure("texto, planilha e desenho · estático", 2);
 
-    if (second) {
+    const netem: { latency: number; packets: number; drops: number }[] = [];
+    const liveKitPid = process.env.SE_CONNECT_TEST_LIVEKIT_PID;
+    if (second && liveKitPid) {
       await host.evaluate(() => { window.screenTest.scene = "motion"; });
-      const cdp = await guest.context().newCDPSession(guest);
+      // Shape only the LiveKit container's outbound UDP media. HTTP signaling and the host are outside this queue.
+      trafficControl(liveKitPid, "qdisc", "add", "dev", "eth0", "root", "handle", "1:", "prio",
+        "bands", "3", "priomap", ...Array<string>(16).fill("0"));
       try {
         for (const latency of [60, 140]) {
-          await cdp.send("Network.emulateNetworkConditionsByRule", { offline: false, matchedNetworkConditions: [{
-            urlPattern: "", latency, downloadThroughput: 200_000, uploadThroughput: 200_000,
-            packetLoss: 2, packetQueueLength: 80,
-          }] });
+          trafficControl(liveKitPid, "qdisc", "replace", "dev", "eth0", "parent", "1:3", "handle", "30:", "netem",
+            "limit", "120", "delay", `${latency}ms`, "15ms", "loss", "2%", "rate", "1600kbit");
+          if (latency === 60) trafficControl(liveKitPid, "filter", "add", "dev", "eth0", "protocol", "ip", "parent", "1:",
+            "prio", "1", "u32", "match", "ip", "protocol", "17", "0xff", "match", "ip", "sport", "7882", "0xffff", "flowid", "1:3");
           await delay(2000);
+          const before = netemCounters(liveKitPid);
           await measure(`rede · ${latency} ms configurados · 1,6 Mbit/s · 2% de perda`, 2);
+          const after = netemCounters(liveKitPid);
+          netem.push({ latency, packets: after.packets - before.packets, drops: after.drops - before.drops });
         }
       } finally {
-        await cdp.send("Network.emulateNetworkConditionsByRule", { offline: false, matchedNetworkConditions: [] });
-        await cdp.detach();
+        trafficControl(liveKitPid, "qdisc", "del", "dev", "eth0", "root", "handle", "1:");
       }
       await measure("rede · após remoção da restrição", 2);
     }
 
-    const report = { quality, requested: { width, height, fps }, windows };
+    const report = { quality, requested: { width, height, fps }, windows, netem };
     await testInfo.attach(`streaming-${quality}.json`, { body: JSON.stringify(report, null, 2), contentType: "application/json" });
     for (const { phase, samples } of windows) {
       const summary = pages.map((_, index) => {
@@ -353,6 +389,13 @@ for (const [quality, width, height, fps] of [
         };
       });
       console.log("Desempenho sintético", JSON.stringify({ quality, phase, summary }));
+    }
+    if (netem.length) {
+      console.log("Rede sintética NetEm", JSON.stringify(netem));
+      for (const { packets, drops } of netem) {
+        expect(packets, "pacotes UDP de mídia que passaram pelo NetEm").toBeGreaterThan(0);
+        expect(drops, "pacotes descartados pelo NetEm durante a janela").toBeGreaterThan(0);
+      }
     }
 
     expect(fullscreen[0][1].element?.[0] ?? 0).toBeGreaterThan(normal[0][1].element?.[0] ?? 0);
@@ -467,7 +510,11 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
     const { width, height, frameRate } = track.getSettings();
     return { settings: { width, height, frameRate }, videoConstraints: options.video, audio: options.audio, hint: track.contentHint };
   });
-  expect(captured).toMatchObject({ settings: { width: 2560, height: 1440, frameRate: 30 }, audio: false, hint: "detail" });
+  expect(captured).toMatchObject({
+    settings: { width: 2560, height: 1440, frameRate: 30 },
+    videoConstraints: { width: { max: 2560 }, height: { max: 1440 }, frameRate: { max: 30 } },
+    audio: false, hint: "detail",
+  });
   const before = (await mediaStats(guest, "video", "inbound-rtp"))!;
   await expect.poll(async () => (await mediaStats(guest, "video", "inbound-rtp"))?.frames ?? 0).toBeGreaterThan(before.frames + 10);
   const after = (await mediaStats(guest, "video", "inbound-rtp"))!;
@@ -493,6 +540,7 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
   await guest.screenshot({ path: "artifacts/visual/screen-sharing-active.png", fullPage: true });
   await guest.getByRole("button", { name: "Tela cheia", exact: true }).click();
   await expect(guest.getByRole("button", { name: "Sair da tela cheia" })).toBeVisible();
+  await expect(guest.getByText("Recebido", { exact: true })).toBeVisible();
   expect(await guest.evaluate(() => !!document.fullscreenElement || !!document.querySelector('[role="dialog"][aria-modal="true"]'))).toBe(true);
   await guest.screenshot({ path: "artifacts/visual/screen-sharing-fullscreen.png" });
   await guest.getByRole("button", { name: "Sair da tela cheia" }).click();

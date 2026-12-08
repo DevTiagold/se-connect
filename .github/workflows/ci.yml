@@ -71,7 +71,9 @@ jobs:
           npm run infra:up
           npm run infra:status
       - name: Exercitar clientes reais no Chromium
-        run: npm run test:integration
+        run: |
+          export SE_CONNECT_TEST_LIVEKIT_PID="$(docker inspect --format '{{.State.Pid}}' "$(docker compose --env-file .env.local ps -q livekit)")"
+          npm run test:integration
       - name: Parar o LiveKit
         if: ${{ always() && hashFiles('.env.local') != '' }}
         run: npm run infra:down
