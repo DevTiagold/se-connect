@@ -4,12 +4,12 @@
 | --- | --- | --- |
 | 01 | Fundação do projeto | Integrada à main |
 | 02 | Identidade visual e interface inicial | Integrada à main |
-| 03 | Gerenciamento de salas com Upstash | Implementação histórica, substituída na branch de desenvolvimento |
-| 03.1 | LiveKit self-hosted, infraestrutura local e prova de conceito | Implementação em revisão e homologação |
+| 03 | Gerenciamento de salas com Upstash | Integrada no histórico do PR #3 e substituída pela migração para LiveKit |
+| 03.1 | LiveKit self-hosted, infraestrutura local e prova de conceito | Integrada à main pelo PR #3 em `d8fdcf6` |
 | 04 | Integração pública de salas, convites, sessões, presença e encerramento autorizado | Integrada à main em `d8fdcf6` |
 | 05 | Áudio, microfone, seleção de dispositivos e identificação de quem está falando | Integrada à main em `a4ff866`. Homologação auditiva e dispositivos físicos pendentes. |
-| 06 | Compartilhamento de tela em alta resolução e tela cheia | Experimental no desenvolvimento local em `feat/screen-sharing`, a partir da main em `a4ff866`. Homologação visual pendente. |
-| 07 | Controle exclusivo de compartilhamento aplicado no servidor | Pendente |
+| 06 | Compartilhamento de tela em alta resolução e tela cheia | Integrada à main pelo PR #5 em `dab7729`. Experimental local. Homologação visual pendente. |
+| 07 | Controle exclusivo de compartilhamento aplicado no servidor | Parcial na branch da etapa. Reserva e autorização na conexão corrente. Garantia com JWT renovado self-hosted pendente. |
 | 08 | Chat temporário em tempo real | Pendente |
 | 09 | Experiência do usuário e reconexão | Pendente |
 | 10 | Segurança e desempenho | Pendente |

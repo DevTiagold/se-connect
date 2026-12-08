@@ -2,7 +2,7 @@
 
 ## Captura e transporte
 
-O Next.js emite uma credencial de ingresso com publicação restrita à fonte `microphone` e inscrição na sala correspondente. Cada navegador usa a conexão LiveKit da reunião. Após autorização do usuário, o SDK captura a entrada escolhida, publica a track de microfone e recebe as tracks remotas de microfone. Cada track remota recebe um elemento de áudio associado à identidade do participante. O microfone local nunca é ligado à saída da própria aba.
+O Next.js emite uma credencial de ingresso com publicação restrita à fonte `microphone` e inscrição na sala correspondente. No desenvolvimento local, a conexão do titular da apresentação pode receber autorização temporária adicional para `screen_share`. A concessão preserva `microphone` e deixa o áudio de sistema desabilitado. Cada navegador usa a conexão LiveKit da reunião. Após autorização do usuário, o SDK captura a entrada escolhida, publica a track de microfone e recebe as tracks remotas de microfone. Cada track remota recebe um elemento de áudio associado à identidade do participante. O microfone local nunca é ligado à saída da própria aba.
 
 O áudio utiliza Opus e o preset `AudioPresets.speech`, com limite de 24 kbit/s para a codificação de voz. A configuração solicita transmissão descontínua (DTX) e redundância (RED), conforme negociação dos navegadores. O WebRTC e o LiveKit tratam a adaptação e a recuperação de perdas do transporte. Foram preservados os parâmetros de rede da infraestrutura local. [Publicação de mídia no LiveKit](https://docs.livekit.io/transport/media/publish/) e [opções de publicação do SDK](https://docs.livekit.io/reference/client-sdk-js/interfaces/TrackPublishDefaults.html).
 

@@ -101,15 +101,34 @@ it.each([
   ["development", "ws://127.0.0.1:7880", true],
   ["development", "wss://rtc.example.test", false],
   ["production", "wss://localhost:7880", false],
-] as const)("restringe a credencial de tela em %s com sinalização %s", async (env, url, allowed) => {
+] as const)("mantém o JWT sem permissão de tela em %s com sinalização %s", async (env, url, allowed) => {
   vi.stubEnv("NODE_ENV", env);
   vi.stubEnv("NEXT_PUBLIC_LIVEKIT_URL", url);
   const room = await createRoom();
   expect(room.response.status).toBe(201);
   expect(room.result.screenSharing).toBe(allowed);
   const claims = await new TokenVerifier(key, secret).verify(room.result.token);
-  expect(claims.video?.canPublishSources).toEqual(allowed ? ["microphone", "screen_share"] : ["microphone"]);
+  expect(claims.video?.canPublishSources).toEqual(["microphone"]);
   expect(claims.video?.canPublishData).toBe(false);
+  if (!allowed) {
+    const status = await action(room.result.roomId, { action: "screen-status" }, room.cookie);
+    expect(await status.json()).toEqual({ phase: "unavailable" });
+  }
+});
+
+it("exige uma sessão da própria sala e uma conexão presente antes da reserva", async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  const host = await createRoom();
+  const other = await createRoom();
+  const id = host.result.roomId;
+  expect((await action(id, { action: "screen-status" })).status).toBe(401);
+  expect((await action(id, { action: "screen-status" }, other.cookie)).status).toBe(401);
+  const status = await action(id, { action: "screen-status" }, host.cookie);
+  expect(await status.json()).toEqual({ phase: "available" });
+  const reservation = await action(id, { action: "screen-reserve", attempt: proof() }, host.cookie);
+  expect(reservation.status).toBe(409);
+  expect(await reservation.json()).toMatchObject({ error: "screen_unavailable" });
+  expect((await action(id, { action: "screen-reserve", attempt: "invalid" }, host.cookie)).status).toBe(400);
 });
 
 it("serializa vagas pendentes e restaura a identidade com nomes iguais", async () => {

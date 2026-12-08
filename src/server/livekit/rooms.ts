@@ -1,4 +1,5 @@
 import "server-only";
+import { TrackSource, type ParticipantInfo } from "livekit-server-sdk";
 import { isRoomId } from "../../lib/meeting-entry";
 import { RoomError } from "../rooms/errors";
 import { createRoomId } from "../rooms/identity";
@@ -26,6 +27,17 @@ export function liveKitRooms(config: LiveKitConfig) {
     })),
     list: () => callLiveKit(() => admin.listRooms()),
     participants: (id: string) => callLiveKit(() => admin.listParticipants(id)),
+    screenPermission(id: string, participant: ParticipantInfo, enabled: boolean) {
+      const permission = participant.permission;
+      if (!permission) throw new RoomError("storage_unavailable");
+      return callLiveKit(() => admin.updateParticipant(id, participant.identity, {
+        permission: {
+          ...permission,
+          canPublish: enabled || permission.canPublish,
+          canPublishSources: enabled ? [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE] : [TrackSource.MICROPHONE],
+        },
+      }));
+    },
     async disconnect(id: string, identity: string) {
       await callLiveKit(async () => {
         try {

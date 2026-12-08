@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { TrackSource, TrackType } from "livekit-server-sdk";
 import { liveKitAdmin } from "../../src/server/livekit/admin";
@@ -23,6 +24,7 @@ declare global {
     screenTest: {
       peers: RTCPeerConnection[];
       captures: { track: MediaStreamTrack; options: DisplayMediaStreamOptions }[];
+      captureError?: string;
     };
   }
 }
@@ -44,6 +46,7 @@ async function instrument(page: Page, width = 2560, height = 1440) {
     // Replace only the native picker in automation. The canvas enters the real SDK encoder and LiveKit transport.
     navigator.mediaDevices.getDisplayMedia = async (options = {}) => {
       if (!navigator.userActivation.isActive) throw new DOMException("Missing user interaction", "InvalidStateError");
+      if (window.screenTest.captureError) throw new DOMException("Falha de teste", window.screenTest.captureError);
       const constraints = typeof options.video === "object" ? options.video : {};
       const cap = (value: ConstrainULong | undefined, fallback: number) =>
         Math.min(fallback, typeof value === "number" ? value : value?.max ?? value?.ideal ?? fallback);
@@ -80,9 +83,16 @@ async function instrument(page: Page, width = 2560, height = 1440) {
 
 const video = (page: Page) => page.getByLabel("Vídeo da tela compartilhada");
 const start = (page: Page) => page.getByRole("button", { name: "Compartilhar tela", exact: true });
+const choose = (page: Page) => page.getByRole("button", { name: "Selecionar tela", exact: true });
 const stop = (page: Page) => page.getByRole("button", { name: "Parar compartilhamento", exact: true });
 const waiting = (page: Page) => page.getByRole("heading", { name: "Nenhuma tela compartilhada." });
 const profile = (page: Page) => page.getByRole("combobox", { name: "Qualidade da tela" });
+const status = (page: Page) => page.getByRole("status", { name: "Estado do compartilhamento" });
+
+async function share(page: Page) {
+  await start(page).click();
+  await choose(page).click();
+}
 
 async function receive(page: Page) {
   await expect(video(page)).toHaveCount(1, { timeout: 15_000 });
@@ -118,6 +128,72 @@ async function enableMic(page: Page) {
   await expect(mic).toHaveAttribute("aria-pressed", "true");
 }
 
+test("serializa pedidos reais, bloqueia a apresentação ocupada e permite a troca após revogar", async ({ meetingPages }) => {
+  const host = await meetingPages.newPage();
+  const guest = await meetingPages.newPage();
+  await Promise.all([instrument(host), instrument(guest)]);
+  const id = await create(host, meetingPages.rooms, "Anfitrião de teste");
+  await join(guest, await invite(host), "Convidado de teste");
+  const pages = [host, guest];
+  const attempts = pages.map(() => randomBytes(32).toString("hex"));
+  async function request(page: Page, action: string, attempt: string) {
+    return page.request.post(page.url() + "/api", { headers: { Origin: new URL(page.url()).origin }, data: { action, attempt } });
+  }
+  await expect(status(host)).toHaveText("Compartilhamento disponível.");
+  await expect(status(guest)).toHaveText("Compartilhamento disponível.");
+  const results = await Promise.all(pages.map((page, index) => request(page, "screen-reserve", attempts[index])));
+  expect(results.map((entry) => entry.status()).sort()).toEqual([200, 409]);
+  const winner = results.findIndex((entry) => entry.ok());
+  const loser = 1 - winner;
+  await expect(status(pages[loser])).toContainText("está preparando a apresentação");
+  await expect(start(pages[loser])).toBeDisabled();
+  expect((await request(pages[loser], "screen-publish", attempts[loser])).status()).toBe(409);
+  expect((await request(pages[winner], "screen-release", attempts[winner])).status()).toBe(200);
+
+  await share(host);
+  await receive(guest);
+  await expect(status(guest)).toContainText("Anfitrião de teste está compartilhando a tela.");
+  await expect(start(guest)).toBeDisabled();
+  const admin = liveKitAdmin(readLiveKitConfig());
+  const presenters = async () => (await admin.listParticipants(id))
+    .filter((participant) => participant.permission?.canPublishSources.includes(TrackSource.SCREEN_SHARE))
+    .map(({ name }) => name);
+  await expect.poll(presenters).toEqual(["Anfitrião de teste"]);
+  await stop(host).click();
+  await share(guest);
+  await receive(host);
+  await expect.poll(presenters).toEqual(["Convidado de teste"]);
+  const tracks = (await admin.listParticipants(id)).flatMap((participant) => participant.tracks)
+    .filter(({ source }) => source === TrackSource.SCREEN_SHARE);
+  expect(tracks).toHaveLength(1);
+
+  const current = (await admin.listParticipants(id)).find(({ name }) => name === "Convidado de teste")!;
+  // Prevent client-side release so this also exercises server reconciliation after definitive disconnect.
+  await guest.route("**/api", (route) => route.abort());
+  await admin.removeParticipant(id, current.identity);
+  await expect(start(host)).toBeEnabled();
+  await expect(waiting(host)).toBeVisible();
+  await expect.poll(presenters).toEqual([]);
+});
+
+test("libera a reserva após cancelamento e falha do seletor com LiveKit real", async ({ meetingPages }) => {
+  const host = await meetingPages.newPage();
+  const guest = await meetingPages.newPage();
+  await Promise.all([instrument(host), instrument(guest)]);
+  await create(host, meetingPages.rooms, "Criador de teste");
+  await join(guest, await invite(host), "Pessoa de teste");
+  for (const [name, message] of [["NotAllowedError", "cancelado"], ["NotReadableError", "outra origem"]]) {
+    await host.evaluate((captureError) => { window.screenTest.captureError = captureError; }, name);
+    await start(host).click();
+    await expect(start(guest)).toBeDisabled();
+    await choose(host).click();
+    await expect(status(host)).toContainText(message);
+    await expect(start(guest)).toBeEnabled();
+  }
+  await share(guest);
+  await receive(host);
+});
+
 test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tela cheia e encerramento", async ({ meetingPages }) => {
   const host = await meetingPages.newPage();
   const guest = await meetingPages.newPage();
@@ -135,7 +211,7 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
   }
   const audioBefore = await Promise.all([host, guest].map((page) => mediaStats(page, "audio", "inbound-rtp")));
   await profile(host).selectOption("sharp");
-  await start(host).click();
+  await share(host);
   const admin = liveKitAdmin(readLiveKitConfig());
   const screenTracks = async () => (await admin.listParticipants(id)).flatMap(({ tracks }) =>
     tracks.filter(({ source }) => source === TrackSource.SCREEN_SHARE),
@@ -195,7 +271,7 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
   expect(await host.evaluate(() => window.screenTest.captures[0].track.readyState)).toBe("ended");
 
   await profile(host).selectOption("economical");
-  await start(host).click();
+  await share(host);
   await receive(guest);
   await host.evaluate(() => {
     const track = window.screenTest.captures.at(-1)!.track;
@@ -215,8 +291,8 @@ test("E — isola apresentações publicadas em duas salas", async ({ meetingPag
   await create(second, meetingPages.rooms, "Apresentador Beta");
   await join(firstGuest, await invite(first), "Ouvinte Alfa");
   await join(secondGuest, await invite(second), "Ouvinte Beta");
-  await start(first).click();
-  await start(second).click();
+  await share(first);
+  await share(second);
   await receive(firstGuest);
   await receive(secondGuest);
   await expect(firstGuest.getByText("Apresentador Alfa está apresentando")).toBeVisible();
@@ -233,20 +309,20 @@ test("F e G — limpa a apresentação ao sair, atualizar e encerrar a reunião"
   await create(host, meetingPages.rooms, "Criador de teste");
   const link = await invite(host);
   await join(guest, link, "Convidado de teste");
-  await start(guest).click();
+  await share(guest);
   await receive(host);
   await guest.getByRole("button", { name: "Sair da reunião" }).click();
   await expect(guest).toHaveURL((url) => url.pathname === "/");
   await expect(waiting(host)).toBeVisible();
   await connected(host);
   await join(guest, link, "Convidado de teste");
-  await start(host).click();
+  await share(host);
   await receive(guest);
   await host.reload();
   await connected(host);
   await expect(waiting(guest)).toBeVisible();
   expect(await host.evaluate(() => window.screenTest.captures.length)).toBe(0);
-  await start(host).click();
+  await share(host);
   await receive(guest);
   host.once("dialog", (dialog) => dialog.accept());
   await host.getByRole("button", { name: "Encerrar reunião" }).click();

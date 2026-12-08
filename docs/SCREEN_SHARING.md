@@ -1,14 +1,14 @@
 # Compartilhamento de tela
 
-A Etapa 06 é experimental, para desenvolvimento local. A branch `feat/screen-sharing` parte da `origin/main` em `a4ff866`, que contém a Etapa 05 pelo PR #4. O controle exclusivo de uma apresentação por sala continua previsto para a Etapa 07.
+A Etapa 06, experimental para desenvolvimento local, foi integrada à main pelo PR #5 em `dab7729`, sobre a Etapa 05 em `a4ff866`. A Etapa 07 acrescenta [reserva e autorização por sala](EXCLUSIVE_SCREEN_SHARING.md).
 
 ## Captura, publicação e recepção
 
-Selecione **Qualidade da tela**, clique em **Compartilhar tela** e escolha uma origem no seletor nativo. O navegador e o sistema determinam a disponibilidade de monitor, janela e aba. O SDK chama `getDisplayMedia` a partir do clique, com áudio de sistema desligado. O cancelamento volta ao estado pronto para uma nova tentativa. [Compartilhamento de tela no LiveKit](https://docs.livekit.io/transport/media/screenshare/) · [Opções de captura do SDK 2.26.2](https://docs.livekit.io/reference/client-sdk-js/interfaces/ScreenShareCaptureOptions.html) · [Especificação Screen Capture](https://www.w3.org/TR/screen-capture/).
+Selecione **Qualidade da tela**, clique em **Compartilhar tela** para reservar a apresentação e depois em **Selecionar tela** para escolher uma origem no seletor nativo. O navegador e o sistema determinam a disponibilidade de monitor, janela e aba. O SDK chama `getDisplayMedia` a partir do segundo clique, com áudio de sistema desligado. O cancelamento libera a reserva. [Compartilhamento de tela no LiveKit](https://docs.livekit.io/transport/media/screenshare/) · [Opções de captura do SDK 2.26.2](https://docs.livekit.io/reference/client-sdk-js/interfaces/ScreenShareCaptureOptions.html) · [Especificação Screen Capture](https://www.w3.org/TR/screen-capture/).
 
-O servidor concede publicação da fonte `screen_share` somente quando o Next.js roda em desenvolvimento e os endpoints administrativo e de sinalização do LiveKit usam loopback. A credencial continua vinculada à sala e conserva a publicação de microfone. Vídeo de webcam e áudio de tela ficam fora da concessão. A apresentação e o áudio de voz usam a mesma conexão LiveKit.
+O servidor concede publicação da fonte `screen_share` à conexão que detém a reserva, somente quando o Next.js roda em desenvolvimento e os endpoints administrativo e de sinalização do LiveKit usam loopback. O JWT de ingresso da aplicação concede microfone. Vídeo de webcam e áudio de tela ficam fora da concessão. A apresentação e a voz usam a mesma conexão LiveKit.
 
-O cliente recebe a publicação de tela selecionada e continua inscrito no áudio de microfone dos demais participantes. Se houver publicações concorrentes, a apresentação exibida é a da menor identidade de participante. O apresentador pode parar a própria transmissão enquanto outro vídeo estiver selecionado. Essa regra determina a exibição no cliente. A autoridade de publicação exclusiva será implementada na Etapa 07.
+O cliente se inscreve na apresentação indicada pelo backend e continua recebendo o microfone dos demais participantes. Enquanto a sala estiver ocupada, o controle informa o nome do titular e bloqueia nova solicitação na interface. O backend também rejeita novos pedidos. Os limites da garantia no LiveKit self-hosted estão descritos no [controle de apresentação](EXCLUSIVE_SCREEN_SHARING.md).
 
 ## Qualidade e adaptação
 

@@ -33,7 +33,8 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     const abort = new AbortController();
     const client = new Room({ publishDefaults: voicePublishDefaults, adaptiveStream: !!screenSharing, dynacast: !!screenSharing });
     const media = new MeetingAudio(client, setAudio);
-    const presentation = screenSharing ? new MeetingScreen(client, setScreen) : undefined;
+    const presentation = screenSharing ? new MeetingScreen(client, setScreen,
+      (action) => roomRequest(roomApi(roomId), action, AbortSignal.timeout(15_000))) : undefined;
     audioController.current = media;
     screenController.current = presentation ?? null;
     let connectedOnce = false;
@@ -164,6 +165,7 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     audio,
     screen,
     onToggleScreen: () => void screenController.current?.toggle(),
+    onCancelScreen: () => screenController.current?.cancel(),
     onScreenProfile: (profile) => screenController.current?.setProfile(profile),
     onToggleMicrophone: () => void audioController.current?.toggleMicrophone(),
     onInput: (id) => void audioController.current?.setInput(id),
