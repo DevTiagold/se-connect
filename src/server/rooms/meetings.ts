@@ -239,3 +239,8 @@ class Meetings {
 // Both App Router handlers share this authority in a single Node.js process.
 const processState = globalThis as typeof globalThis & { seConnectMeetings?: Meetings };
 export const meetings = processState.seConnectMeetings ??= new Meetings();
+
+// Fast Refresh retains the room maps and the sweep timer, but old methods retain old imports.
+if (process.env.NODE_ENV === "development" && Object.getPrototypeOf(meetings) !== Meetings.prototype) {
+  Object.setPrototypeOf(meetings, Meetings.prototype);
+}

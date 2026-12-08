@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { randomBytes } from "node:crypto";
-import { TokenVerifier } from "livekit-server-sdk";
+import { AccessToken, TokenVerifier, TrackSource } from "livekit-server-sdk";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST as create } from "@/app/api/rooms/route";
@@ -192,4 +192,64 @@ it("detecta a expiração nativa e impede recuperar a sessão da sala removida",
   const response = await action(id, { action: "resume" }, host.cookie);
   expect(response.status).toBe(410);
   expect(await response.json()).toMatchObject({ error: "room_expired" });
+});
+
+it("emite a concessão atual de dados após recarregar o módulo em desenvolvimento e conserva a sala anterior", async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubGlobal("seConnectMeetings", undefined);
+  vi.resetModules();
+  vi.doMock("@/server/livekit/tokens", async (importOriginal) => {
+    const current = await importOriginal<typeof import("@/server/livekit/tokens")>();
+    return {
+      ...current,
+      async issueMeetingToken(
+        config: Parameters<typeof current.issueMeetingToken>[0],
+        member: Parameters<typeof current.issueMeetingToken>[1],
+      ) {
+        const token = new AccessToken(config.key, config.secret, { identity: member.identity, name: member.name });
+        token.addGrant({
+          room: member.room, roomJoin: true, canSubscribe: true, canPublish: true,
+          canPublishSources: [TrackSource.MICROPHONE], canPublishData: false, canUpdateOwnMetadata: false,
+        });
+        return { url: config.browserUrl, screenSharing: config.screenSharing, token: await token.toJwt() };
+      },
+    };
+  });
+
+  try {
+    const previous = await import("@/app/api/rooms/route");
+    const response = await previous.POST(request("/api/rooms", credentials()));
+    expect(response.status).toBe(201);
+    const host = await response.json();
+    const cookie = response.headers.get("set-cookie")!.split(";")[0];
+    const verifier = new TokenVerifier(key, secret);
+    expect((await verifier.verify(host.token)).video?.canPublishData).toBe(false);
+
+    vi.doUnmock("@/server/livekit/tokens");
+    vi.resetModules();
+    const { POST: reloaded } = await import("@/app/sala/[roomId]/api/route");
+    const { POST: createReloaded } = await import("@/app/api/rooms/route");
+    const roomPath = "/sala/" + host.roomId + "/api";
+    const context = { params: Promise.resolve({ roomId: host.roomId }) };
+    const resumed = await reloaded(request(roomPath, { action: "resume" }, cookie), context);
+    const joined = await reloaded(request(roomPath, { action: "join", ...credentials() }), context);
+    const fresh = await createReloaded(request("/api/rooms", credentials()));
+
+    expect([resumed.status, joined.status, fresh.status]).toEqual([200, 200, 201]);
+    const [hostGrant, guestGrant, freshGrant] = await Promise.all(
+      [resumed, joined, fresh].map(async (res) => verifier.verify((await res.json()).token)),
+    );
+    expect(hostGrant.sub).toBe(host.creatorId);
+    expect(guestGrant.sub).not.toBe(hostGrant.sub);
+    for (const jwt of [hostGrant, guestGrant, freshGrant]) {
+      expect(jwt.video).toMatchObject({
+        canPublishData: true, canPublishSources: ["microphone"], canUpdateOwnMetadata: false,
+      });
+    }
+    expect(hostGrant.video?.room).toBe(host.roomId);
+    expect(guestGrant.video?.room).toBe(host.roomId);
+  } finally {
+    vi.doUnmock("@/server/livekit/tokens");
+    vi.resetModules();
+  }
 });
