@@ -23,8 +23,9 @@ export async function POST(request: NextRequest, context: Context) {
     switch (action.action) {
       case "join":
         return admissionResponse(request, await meetings.join(id, action, cookie));
-      case "resume": {
-        const admission = await meetings.resume(id, cookie);
+      case "resume":
+      case "reconnect": {
+        const admission = await meetings.resume(id, cookie, action.action === "reconnect");
         return admission ? admissionResponse(request, admission) : json(null);
       }
       case "screen-status":

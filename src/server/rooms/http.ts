@@ -10,7 +10,7 @@ const proofSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const credentialsSchema = z.object({ name: z.string().max(512).transform(normalizeName), proof: proofSchema });
 const actionSchema = z.discriminatedUnion("action", [
   credentialsSchema.extend({ action: z.literal("join") }),
-  z.object({ action: z.enum(["resume", "leave", "close"]) }),
+  z.object({ action: z.enum(["resume", "reconnect", "leave", "close"]) }),
   z.object({ action: z.literal("screen-status") }),
   z.object({ action: z.enum(["screen-reserve", "screen-publish", "screen-release"]), attempt: proofSchema }),
 ]);

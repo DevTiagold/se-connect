@@ -114,11 +114,20 @@ function ActivePresentation({ presentation }: { presentation: Presentation }) {
     if (!expanded) return;
     expandButton.current?.focus();
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setExpanded(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setExpanded(false);
+        if (!presentation.track) stage.current?.focus();
+      }
       if (event.key !== "Tab") return;
       const button = expandButton.current;
       const summary = stage.current?.querySelector("summary");
-      if (!button || !summary) return;
+      if (!button) return;
+      if (!summary) {
+        event.preventDefault();
+        button.focus();
+        return;
+      }
       if ((event.shiftKey && document.activeElement === button) || (!event.shiftKey && document.activeElement === summary)) {
         event.preventDefault();
         (event.shiftKey ? summary : button).focus();
@@ -126,7 +135,7 @@ function ActivePresentation({ presentation }: { presentation: Presentation }) {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [expanded]);
+  }, [expanded, presentation.track]);
 
   async function toggleFullscreen() {
     const element = stage.current;
@@ -135,6 +144,7 @@ function ActivePresentation({ presentation }: { presentation: Presentation }) {
       await document.exitFullscreen().catch(() => {});
     } else if (expanded) {
       setExpanded(false);
+      if (!presentation.track) element.focus();
     } else {
       try {
         if (!document.fullscreenEnabled || !element.requestFullscreen) setExpanded(true);
@@ -146,14 +156,14 @@ function ActivePresentation({ presentation }: { presentation: Presentation }) {
   }
 
   return (
-    <section ref={stage} aria-label="Tela compartilhada" role={expanded ? "dialog" : undefined}
+    <section ref={stage} tabIndex={-1} aria-label="Tela compartilhada" role={expanded ? "dialog" : undefined}
       aria-modal={expanded || undefined}
       className={`flex min-w-0 flex-col gap-3 bg-ink p-3 sm:p-4 ${expanded ? "fixed inset-0 z-50" : "min-h-60 rounded-2xl border border-room-line"}`}>
       <div className="flex min-w-0 items-center justify-between gap-3">
         <p className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
           {presentation.local ? "Você está apresentando" : presentation.name + " está apresentando"}
         </p>
-        {presentation.track && <IconButton ref={expandButton}
+        {(presentation.track || enlarged) && <IconButton ref={expandButton}
           label={enlarged ? "Sair da tela cheia" : "Tela cheia"} variant="secondary"
           icon={enlarged ? <Minimize aria-hidden="true" className="size-5" /> : <Maximize aria-hidden="true" className="size-5" />}
           onClick={() => void toggleFullscreen()} />}

@@ -250,6 +250,20 @@ it("renderiza a track e o apresentador, amplia sem a API e libera o vídeo ao sa
   expect(screen.getByText("Nenhuma tela compartilhada.")).toBeVisible();
 });
 
+it("preserva a saída e o foco do diálogo quando a track deixa de estar disponível", () => {
+  const current = presentation(fakeVideo());
+  const stage = render(<PresentationStage presentation={current} />);
+  fireEvent.click(screen.getByRole("button", { name: "Tela cheia" }));
+  stage.rerender(<PresentationStage presentation={{ identity: current.identity, name: current.name, local: false }} />);
+  const exit = screen.getByRole("button", { name: "Sair da tela cheia" });
+  expect(exit).toHaveFocus();
+  fireEvent.keyDown(exit, { key: "Tab" });
+  expect(exit).toHaveFocus();
+  fireEvent.click(exit);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Tela compartilhada" })).toHaveFocus();
+});
+
 it("sincroniza a entrada e a saída de tela cheia com o navegador", async () => {
   let current: Element | null = null;
   Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });

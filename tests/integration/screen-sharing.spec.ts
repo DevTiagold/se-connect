@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { TrackSource, TrackType } from "livekit-server-sdk";
 import { liveKitAdmin } from "../../src/server/livekit/admin";
 import { readLiveKitConfig } from "../../src/server/livekit/config";
-import { connected, create, invite, join, meetingTest, participants } from "./meeting-browser";
+import { connected, connection, controlSignaling, create, invite, join, meetingTest, participants } from "./meeting-browser";
 
 const test = meetingTest.extend({
   browser: [async ({ playwright }, provide) => {
@@ -475,6 +475,58 @@ test("libera a reserva após cancelamento e falha do seletor com LiveKit real", 
   }
   await share(guest);
   await receive(host);
+});
+
+test("preserva apresentação, áudio e chat após interrupção de sinalização do apresentador", async ({ meetingPages }) => {
+  const [host, guest] = await Promise.all([meetingPages.newPage(), meetingPages.newPage()]);
+  const signaling = await controlSignaling(host);
+  await Promise.all([instrument(host, 1280, 720), instrument(guest, 1280, 720)]);
+  const id = await create(host, meetingPages.rooms, "Apresentador de reconexão de teste");
+  await join(guest, await invite(host), "Ouvinte de reconexão de teste");
+  await enableMic(host);
+  await enableMic(guest);
+  await share(host);
+  await receive(guest);
+  const editor = (page: Page) => page.getByRole("textbox", { name: "Mensagem", exact: true });
+  const send = (page: Page) => page.getByRole("button", { name: "Enviar mensagem", exact: true });
+  await editor(guest).fill("Mensagem anterior de teste");
+  await send(guest).click();
+  await expect(host.getByText("Mensagem anterior de teste")).toBeVisible();
+  await editor(host).fill("Rascunho de reconexão de teste");
+  const admin = liveKitAdmin(readLiveKitConfig());
+  const publications = async () => (await admin.listParticipants(id)).map(({ identity, tracks }) =>
+    ({ identity, sources: tracks.map(({ source }) => source).sort() })).sort((a, b) => a.identity.localeCompare(b.identity));
+  await expect.poll(async () => (await publications()).flatMap(({ sources }) => sources).sort())
+    .toEqual([TrackSource.MICROPHONE, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE].sort());
+  const before = await publications();
+  try {
+    await signaling.interrupt();
+    await expect(connection(host)).toHaveText("Reconectando…");
+    await expect(host.getByText("Restabelecendo a sinalização da reunião.")).toBeVisible();
+    await expect(send(host)).toBeDisabled();
+    await expect(editor(host)).toHaveValue("Rascunho de reconexão de teste");
+    await expect(host.getByText("Mensagem anterior de teste")).toBeVisible();
+    await expect(start(guest)).toBeDisabled();
+    await receive(guest);
+    for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+      await host.setViewportSize({ width, height: 812 });
+      await expect.poll(() => host.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  } finally {
+    signaling.restore();
+  }
+  await connected(host);
+  await expect.poll(publications).toEqual(before);
+  await receive(guest);
+  for (const page of [host, guest]) {
+    const packets = (await mediaStats(page, "audio", "inbound-rtp"))?.packets ?? 0;
+    await expect.poll(async () => (await mediaStats(page, "audio", "inbound-rtp"))?.packets ?? 0).toBeGreaterThan(packets);
+  }
+  expect(await host.evaluate(() => window.screenTest.captures.length)).toBe(1);
+  await send(host).click();
+  await expect(guest.getByText("Rascunho de reconexão de teste")).toBeVisible();
+  await stop(host).click();
+  await expect(start(guest)).toBeEnabled();
 });
 
 test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tela cheia e encerramento", async ({ meetingPages }) => {

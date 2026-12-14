@@ -194,6 +194,25 @@ it("detecta a expiração nativa e impede recuperar a sessão da sala removida",
   expect(await response.json()).toMatchObject({ error: "room_expired" });
 });
 
+it("reconecta somente a sessão válida da mesma sala e mantém o encerramento terminal", async () => {
+  const host = await createRoom();
+  const other = await createRoom();
+  const id = host.result.roomId;
+  for (const cookie of [undefined, other.cookie]) {
+    const expired = await action(id, { action: "reconnect" }, cookie);
+    expect(expired.status).toBe(401);
+    expect(await expired.json()).toMatchObject({ error: "session_expired" });
+  }
+  const resumed = await action(id, { action: "reconnect" }, host.cookie);
+  expect(resumed.status).toBe(200);
+  const token = await new TokenVerifier(key, secret).verify((await resumed.json()).token);
+  expect(token).toMatchObject({ sub: host.result.creatorId, video: { room: id, canPublishData: true } });
+  expect((await action(id, { action: "close" }, host.cookie)).status).toBe(200);
+  const closed = await action(id, { action: "reconnect" }, host.cookie);
+  expect(closed.status).toBe(410);
+  expect(await closed.json()).toMatchObject({ error: "room_closed" });
+});
+
 it("emite a concessão atual de dados após recarregar o módulo em desenvolvimento e conserva a sala anterior", async () => {
   vi.stubEnv("NODE_ENV", "development");
   vi.stubGlobal("seConnectMeetings", undefined);

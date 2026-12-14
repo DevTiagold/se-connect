@@ -1,6 +1,6 @@
 "use client";
 
-import { ConnectionState, DisconnectReason, Room, RoomEvent } from "livekit-client";
+import { ConnectionQuality, ConnectionState, DisconnectReason, Room, RoomEvent, type Participant } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
 import { MeetingAudio, voicePublishDefaults, type AudioState } from "@/lib/meeting-audio";
 import { MeetingChat, type ChatState } from "@/lib/meeting-chat";
@@ -18,7 +18,8 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
 }) {
   const { roomId, creatorId, url, token, screenSharing } = connection;
   const [view, setView] = useState<RoomView>();
-  const [status, setStatus] = useState("Conectando…");
+  const [status, setStatus] = useState(ConnectionState.Connecting);
+  const [quality, setQuality] = useState(ConnectionQuality.Unknown);
   const [notice, setNotice] = useState<{ message: string; retry?: boolean }>();
   const [invite, setInvite] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -31,6 +32,9 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
   const screenController = useRef<MeetingScreen>(null);
   const [chat, setChat] = useState<ChatState>();
   const chatController = useRef<MeetingChat>(null);
+  const shutdown = useRef<() => Promise<void>>(null);
+  const checkDisconnect = useRef<() => void>(null);
+  const previousShutdown = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     const abort = new AbortController();
@@ -47,6 +51,19 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     chatController.current = messages;
     screenController.current = presentation ?? null;
     let connectedOnce = false;
+    let failed = false;
+    let qualityTimer: ReturnType<typeof setTimeout> | undefined;
+    let disconnecting: Promise<void> | undefined;
+
+    function release() {
+      clearTimeout(qualityTimer);
+      media.dispose();
+      messages.dispose();
+      presentation?.dispose();
+      client.removeAllListeners();
+      return disconnecting ??= client.disconnect().catch(() => {});
+    }
+    shutdown.current = release;
 
     function sync() {
       if (abort.signal.aborted || client.state !== ConnectionState.Connected) return;
@@ -56,21 +73,46 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
         microphone: participant.isMicrophoneEnabled, speaking: participant.isMicrophoneEnabled && participant.isSpeaking,
       }));
       setView({ roomId, selfId, participants, isCreator: selfId === creatorId });
-      setStatus("Conectado");
     }
 
     function connected() {
       if (abort.signal.aborted) return;
       const firstConnection = !connectedOnce;
       connectedOnce = true;
+      setStatus(ConnectionState.Connected);
+      qualityChanged(client.localParticipant.connectionQuality, client.localParticipant);
       media.connect();
       sync();
       if (firstConnection && enableMicrophone) void media.toggleMicrophone();
     }
 
-    async function checkAfterDisconnect(message: string) {
+    function qualityChanged(value: ConnectionQuality, participant: Participant) {
+      if (participant !== client.localParticipant || client.state !== ConnectionState.Connected) return;
+      clearTimeout(qualityTimer);
+      qualityTimer = setTimeout(() => {
+        if (!abort.signal.aborted && client.state === ConnectionState.Connected) setQuality(value);
+      }, 1_500);
+    }
+
+    async function checkAfterDisconnect(reason?: DisconnectReason) {
+      if (abort.signal.aborted || failed || (inFlight.current && reason !== DisconnectReason.ROOM_DELETED)) return;
+      failed = true;
+      setStatus(ConnectionState.Disconnected);
+      setAudio(undefined);
+      setScreen(undefined);
+      setChat(undefined);
+      await release();
+      if (abort.signal.aborted) return;
+      if (reason === DisconnectReason.ROOM_DELETED) {
+        setNotice({ message: roomErrors.room_closed[1] });
+        return;
+      }
+      const message = reason === DisconnectReason.DUPLICATE_IDENTITY
+        ? "Esta sessão foi aberta em outra aba. Você pode voltar a usar a reunião nesta aba."
+        : connectedOnce ? "A conexão com a reunião foi perdida. Tente retornar usando sua sessão."
+          : "Não foi possível conectar ao serviço de comunicação. Tente novamente.";
       try {
-        await roomRequest(roomApi(roomId), undefined, abort.signal);
+        await roomRequest(roomApi(roomId), undefined, AbortSignal.any([abort.signal, AbortSignal.timeout(8_000)]));
         if (!abort.signal.aborted) setNotice({ message, retry: true });
       } catch (error) {
         if (abort.signal.aborted) return;
@@ -78,6 +120,9 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
         setNotice({ message: error instanceof RoomRequestError ? error.message : message, retry: !terminal });
       }
     }
+    checkDisconnect.current = () => {
+      if (client.state === ConnectionState.Disconnected) void checkAfterDisconnect();
+    };
 
     client.on(RoomEvent.Connected, connected)
       .on(RoomEvent.Reconnected, connected)
@@ -91,46 +136,41 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
       .on(RoomEvent.TrackMuted, sync)
       .on(RoomEvent.TrackUnmuted, sync)
       .on(RoomEvent.ActiveSpeakersChanged, sync)
+      .on(RoomEvent.ConnectionQualityChanged, qualityChanged)
       .on(RoomEvent.ConnectionStateChanged, (state) => {
-        if (state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting) {
-          setStatus("Reconectando…");
+        if (state === ConnectionState.Disconnected) return;
+        setStatus(state);
+        if (state !== ConnectionState.Connected) {
+          clearTimeout(qualityTimer);
+          setQuality(ConnectionQuality.Unknown);
         }
         if (state === ConnectionState.Connected) sync();
       })
       .on(RoomEvent.Disconnected, (reason) => {
-        media.dispose();
-        messages.dispose();
-        setChat(undefined);
-        presentation?.dispose();
-        if (presentation) setScreen(undefined);
-        if (reason === DisconnectReason.ROOM_DELETED) {
-          setNotice({ message: roomErrors.room_closed[1] });
-        } else if (connectedOnce && !inFlight.current) {
-          setStatus("Desconectado");
-          void checkAfterDisconnect("Você foi desconectado da reunião.");
-        }
+        void checkAfterDisconnect(reason);
       });
 
-    void Promise.resolve().then(async () => {
+    const start = previousShutdown.current.then(async () => {
       if (abort.signal.aborted) return;
+      setStatus(ConnectionState.Connecting);
+      setView(undefined);
+      setQuality(ConnectionQuality.Unknown);
       try {
         await client.connect(url, token, { autoSubscribe: false, maxRetries: 0, peerConnectionTimeout: 10_000 });
         sync();
       } catch {
-        if (!abort.signal.aborted) await checkAfterDisconnect("Falha de conexão com a reunião. Tente novamente.");
+        await checkAfterDisconnect();
       }
     });
 
     return () => {
       abort.abort();
-      media.dispose();
-      messages.dispose();
-      presentation?.dispose();
+      previousShutdown.current = Promise.all([release(), start]).then(() => {});
       audioController.current = null;
       chatController.current = null;
       screenController.current = null;
-      client.removeAllListeners();
-      void client.disconnect().catch(() => {});
+      shutdown.current = null;
+      checkDisconnect.current = null;
     };
   }, [roomId, creatorId, url, token, enableMicrophone, screenSharing]);
 
@@ -152,21 +192,17 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     setWarning("");
     setFeedback("");
     try {
-      await roomRequest(roomApi(roomId), { action });
-      audioController.current?.dispose();
-      chatController.current?.dispose();
-      setChat(undefined);
-      screenController.current?.dispose();
+      await roomRequest(roomApi(roomId), { action }, AbortSignal.timeout(15_000));
+      await shutdown.current?.();
       if (action === "leave") window.location.assign("/");
       else setNotice({ message: roomErrors.room_closed[1] });
     } catch (error) {
       if (error instanceof RoomRequestError && isRoomEnded(error.code)) {
-        audioController.current?.dispose();
-        chatController.current?.dispose();
-        setChat(undefined);
-        screenController.current?.dispose();
+        await shutdown.current?.();
         setNotice({ message: error.message });
       } else {
+        inFlight.current = null;
+        checkDisconnect.current?.();
         setWarning(error instanceof RoomRequestError ? error.message : roomErrors.meeting_unavailable[1]);
       }
     } finally {
@@ -175,10 +211,11 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     }
   }
 
-  if (notice) return <RoomNotice message={notice.message} onRetry={notice.retry ? onRetry : undefined} />;
-  if (!view) return <RoomNotice message={status} />;
+  if (notice) return <RoomNotice message={notice.message} focus onRetry={notice.retry ? onRetry : undefined} />;
+  if (!view || status === ConnectionState.Disconnected) return <RoomNotice
+    message={status === ConnectionState.Disconnected ? "Desconectado. Verificando a reunião…" : "Conectando…"} />;
   return <MeetingRoom live={{
-    room: view, connectionStatus: status, invite, feedback, busy: !!operation,
+    room: view, connectionStatus: status, connectionQuality: quality, invite, feedback, busy: !!operation,
     audio, chat,
     onChatOpen: (open) => chatController.current?.setOpen(open),
     onSendChat: async (text) => chatController.current?.send(text) ?? "O chat está indisponível.",
