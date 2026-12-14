@@ -3,6 +3,7 @@
 import { ConnectionState, DisconnectReason, Room, RoomEvent } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
 import { MeetingAudio, voicePublishDefaults, type AudioState } from "@/lib/meeting-audio";
+import { MeetingChat, type ChatState } from "@/lib/meeting-chat";
 import { MeetingScreen, type ScreenState } from "@/lib/meeting-screen";
 import { roomPath } from "@/lib/meeting-entry";
 import { roomApi, roomRequest, RoomRequestError } from "@/lib/room-client";
@@ -28,6 +29,8 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
   const audioController = useRef<MeetingAudio>(null);
   const [screen, setScreen] = useState<ScreenState>();
   const screenController = useRef<MeetingScreen>(null);
+  const [chat, setChat] = useState<ChatState>();
+  const chatController = useRef<MeetingChat>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -37,9 +40,11 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
       dynacast: !!screenSharing,
     });
     const media = new MeetingAudio(client, setAudio);
+    const messages = new MeetingChat(client, setChat);
     const presentation = screenSharing ? new MeetingScreen(client, setScreen,
       (action) => roomRequest(roomApi(roomId), action, AbortSignal.timeout(15_000))) : undefined;
     audioController.current = media;
+    chatController.current = messages;
     screenController.current = presentation ?? null;
     let connectedOnce = false;
 
@@ -94,6 +99,8 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
       })
       .on(RoomEvent.Disconnected, (reason) => {
         media.dispose();
+        messages.dispose();
+        setChat(undefined);
         presentation?.dispose();
         if (presentation) setScreen(undefined);
         if (reason === DisconnectReason.ROOM_DELETED) {
@@ -117,8 +124,10 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     return () => {
       abort.abort();
       media.dispose();
+      messages.dispose();
       presentation?.dispose();
       audioController.current = null;
+      chatController.current = null;
       screenController.current = null;
       client.removeAllListeners();
       void client.disconnect().catch(() => {});
@@ -145,12 +154,16 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     try {
       await roomRequest(roomApi(roomId), { action });
       audioController.current?.dispose();
+      chatController.current?.dispose();
+      setChat(undefined);
       screenController.current?.dispose();
       if (action === "leave") window.location.assign("/");
       else setNotice({ message: roomErrors.room_closed[1] });
     } catch (error) {
       if (error instanceof RoomRequestError && isRoomEnded(error.code)) {
         audioController.current?.dispose();
+        chatController.current?.dispose();
+        setChat(undefined);
         screenController.current?.dispose();
         setNotice({ message: error.message });
       } else {
@@ -166,7 +179,9 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
   if (!view) return <RoomNotice message={status} />;
   return <MeetingRoom live={{
     room: view, connectionStatus: status, invite, feedback, busy: !!operation,
-    audio,
+    audio, chat,
+    onChatOpen: (open) => chatController.current?.setOpen(open),
+    onSendChat: async (text) => chatController.current?.send(text) ?? "O chat está indisponível.",
     screen,
     onToggleScreen: () => void screenController.current?.toggle(),
     onCancelScreen: () => screenController.current?.cancel(),

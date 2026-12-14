@@ -10,8 +10,8 @@
 | 05 | Áudio, microfone, seleção de dispositivos e identificação de quem está falando | Integrada à main em `a4ff866`. Homologação auditiva e dispositivos físicos pendentes. |
 | 06 | Compartilhamento de tela em alta resolução e tela cheia | Integrada à main pelo PR #5 em `dab7729`. Experimental local. Homologação visual pendente. |
 | 07 | Controle exclusivo de compartilhamento aplicado no servidor | Integrada à main pelo PR #6 em `454f5bb`. Reserva e autorização na conexão corrente. Garantia com JWT renovado self-hosted pendente. |
-| 07.1 | Resolução e fluidez da transmissão | Cinco perfis e métricas de apresentação em revisão. [Desempenho e homologação](STREAMING_PERFORMANCE.md). |
-| 08 | Chat temporário em tempo real | Pendente |
+| 07.1 | Resolução e fluidez da transmissão | Integrada à main pelo PR #7 em `5e26a92` e homologada manualmente. A adaptação sob congestionamento severo segue em investigação. [Desempenho e homologação](STREAMING_PERFORMANCE.md). |
+| 08 | Chat temporário em tempo real | Implementado na branch da etapa. Homologação manual pendente. [Chat da reunião](CHAT.md). |
 | 09 | Experiência do usuário e reconexão | Pendente |
 | 10 | Segurança e desempenho | Pendente |
 | 11 | Hospedagem própria em VPS com Docker | Pendente |

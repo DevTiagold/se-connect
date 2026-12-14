@@ -44,3 +44,10 @@ test("preserva validações e falha sem criar salas ou cookies", async ({ reques
     expect(response.headers()["cache-control"]).toContain("no-store");
   }
 });
+
+test("a página pública de uma sala inexistente não expõe o chat nem a publicação", async ({ page }) => {
+  await page.goto("/sala/" + roomId);
+  await expect(page.getByRole("status")).toContainText("Esta sala não existe");
+  await expect(page.getByRole("complementary", { name: "Chat da reunião" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Enviar mensagem" })).toHaveCount(0);
+});

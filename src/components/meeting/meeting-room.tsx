@@ -1,7 +1,7 @@
 "use client";
 
 import { Link2, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Settings, Square } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Header } from "@/components/brand/header";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import type { RoomView } from "@/lib/room-contract";
 import type { AudioState } from "@/lib/meeting-audio";
+import type { ChatState } from "@/lib/meeting-chat";
 import { screenProfiles, type ScreenProfile, type ScreenState } from "@/lib/meeting-screen";
 import { AudioSettings } from "./audio-settings";
 import { ChatPanel } from "./chat-panel";
@@ -32,6 +33,9 @@ type LiveControls = {
   onCopy: () => void;
   onLeave: () => void;
   onClose: () => void;
+  chat?: ChatState;
+  onChatOpen: (open: boolean) => void;
+  onSendChat: (text: string) => Promise<string | undefined>;
   audio?: AudioState;
   onToggleMicrophone: () => void;
   onInput: (id: string) => void;
@@ -48,7 +52,7 @@ export function MeetingRoom({ demoParticipants = [], live }: {
   demoParticipants?: readonly { id: string; name: string }[];
   live?: LiveControls;
 }) {
-  const [chatOpen, setChatOpen] = useState(true);
+  const [previewChatOpen, setPreviewChatOpen] = useState(true);
   const [participantsOpen, setParticipantsOpen] = useState(true);
   const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
   const chatId = useId();
@@ -58,12 +62,18 @@ export function MeetingRoom({ demoParticipants = [], live }: {
   const screenStatusId = useId();
   const participantsId = useId();
   const chatToggle = useRef<HTMLButtonElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const focusComposer = useRef(false);
   const [microphone, sharing, invite, settings, leave] = futureControls;
   const participants = live?.room.participants ?? demoParticipants.map((p) => ({
     ...p, isCreator: false, microphone: false, speaking: false,
   }));
   const audio = live?.audio;
   const screen = live?.screen;
+  const chat = live?.chat;
+  const chatOpen = chat?.open ?? previewChatOpen;
+  const unread = chat?.unread ?? 0;
+  const unreadLabel = unread === 1 ? "1 mensagem não lida" : `${unread} mensagens não lidas`;
   const screenPhase = screen?.status.phase;
   const presenter = screen && "presenter" in screen.status ? screen.status.presenter : undefined;
   const otherPresenter = presenter && presenter.identity !== live?.room.selfId ? presenter.name : undefined;
@@ -98,6 +108,22 @@ export function MeetingRoom({ demoParticipants = [], live }: {
         <span aria-hidden="true" className="text-center text-sm leading-tight text-room-muted">{control.caption}</span>
       </div>
     );
+  }
+
+  useEffect(() => {
+    if (chatOpen && focusComposer.current) {
+      focusComposer.current = false;
+      composer.current?.focus();
+    }
+  }, [chatOpen]);
+
+  function setChatOpen(open: boolean) {
+    if (live) {
+      focusComposer.current = open;
+      live.onChatOpen(open);
+    } else {
+      setPreviewChatOpen(open);
+    }
   }
 
   function closeChat() {
@@ -157,7 +183,9 @@ export function MeetingRoom({ demoParticipants = [], live }: {
               )}
             </div>
           </section>
-          <ChatPanel id={chatId} open={chatOpen} onClose={closeChat} preview={!live} />
+          <ChatPanel id={chatId} open={chatOpen} onClose={closeChat} preview={!live}
+            messages={chat?.messages} composer={composer} onSend={live?.onSendChat}
+            connected={!!chat && live?.connectionStatus === "Conectado" && !live.busy} />
         </div>
       </main>
       <footer className="border-t border-room-line bg-room-panel/50 px-5 py-4">
@@ -206,13 +234,18 @@ export function MeetingRoom({ demoParticipants = [], live }: {
           <div className="flex min-w-0 flex-col items-center gap-1.5">
             <IconButton
               ref={chatToggle}
-              label={chatOpen ? "Ocultar painel de chat" : "Abrir painel de chat"}
-              icon={<MessageSquare aria-hidden="true" className="size-5" />}
+              label={chatOpen ? "Ocultar painel de chat" : `Abrir painel de chat${unread ? `, ${unreadLabel}` : ""}`}
+              className="relative"
+              icon={<><MessageSquare aria-hidden="true" className="size-5" />{unread > 0 &&
+                <span aria-hidden="true" className="absolute -end-2 -top-2 min-w-5 rounded-full bg-brand px-1 text-xs leading-5 text-surface">
+                  {unread > 99 ? "99+" : unread}
+                </span>}</>}
               variant={chatOpen ? "primary" : "secondary"}
               aria-expanded={chatOpen}
               aria-controls={chatId}
               onClick={() => setChatOpen(!chatOpen)}
             />
+            {live && <span className="sr-only" aria-live="polite">{unread > 0 ? unreadLabel : ""}</span>}
             <span aria-hidden="true" className="text-sm leading-tight text-room-muted">Chat</span>
           </div>
           {renderControl(invite, live?.onCopy)}
@@ -252,11 +285,10 @@ export function MeetingRoom({ demoParticipants = [], live }: {
             {screen.ready && <Button variant="secondary" onClick={live.onCancelScreen}>Cancelar solicitação</Button>}
           </div>
         )}
-        <p id={controlsNoteId} className="mt-3 text-center text-sm text-room-muted">
-          {live
-            ? screen ? "O envio de mensagens está em desenvolvimento." : "O compartilhamento de tela está disponível no ambiente local de desenvolvimento."
+        {(!live || !screen) && <p id={controlsNoteId} className="mt-3 text-center text-sm text-room-muted">
+          {live ? "O compartilhamento de tela está disponível no ambiente local de desenvolvimento."
             : "Áudio, compartilhamento, convites, configurações e saída indisponíveis nesta prévia."}
-        </p>
+        </p>}
       </footer>
     </div>
   );
