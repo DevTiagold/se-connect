@@ -23,7 +23,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-center text-sm font-semibold leading-5 transition-colors enabled:cursor-pointer disabled:cursor-not-allowed ${variants[variant]} ${className}`}
+      className={`focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-center text-sm font-semibold leading-5 motion-safe:transition-colors enabled:cursor-pointer disabled:cursor-not-allowed ${variants[variant]} ${className}`}
     >
       {loading && <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />}
       {children}

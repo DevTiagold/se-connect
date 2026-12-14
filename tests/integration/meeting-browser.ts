@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Page, type WebSocketRoute } from "@playwright/test";
 import { readLiveKitConfig } from "../../src/server/livekit/config";
 import { liveKitRooms } from "../../src/server/livekit/rooms";
 
@@ -30,6 +30,36 @@ export const participants = (page: Page) => page.getByRole("list", { name: "Part
 
 export async function connected(page: Page) {
   await expect(connection(page)).toHaveText("Conectado", { timeout: 20_000 });
+}
+
+// Intercept signaling only. Media continues to use actual peer connections and the LiveKit container.
+export async function controlSignaling(page: Page) {
+  const { browserUrl } = readLiveKitConfig();
+  let active: WebSocketRoute | undefined;
+  let pause: ReturnType<typeof Promise.withResolvers<void>> | undefined;
+  let reject = false;
+  await page.routeWebSocket((url) => url.origin === browserUrl && /\/rtc(?:\/|$)/.test(url.pathname), async (socket) => {
+    await pause?.promise;
+    if (reject) {
+      await socket.close({ code: 1011, reason: "Sinalização indisponível no teste" });
+      return;
+    }
+    socket.connectToServer();
+    active = socket;
+  });
+  return {
+    async interrupt(mode: "pause" | "reject" = "pause") {
+      if (!active) throw new Error("Conexão de sinalização de teste ainda indisponível");
+      if (mode === "pause") pause = Promise.withResolvers<void>();
+      reject = mode === "reject";
+      await active.close({ code: 1011, reason: "Interrupção de teste" });
+    },
+    restore() {
+      reject = false;
+      pause?.resolve();
+      pause = undefined;
+    },
+  };
 }
 
 export async function create(page: Page, rooms: Set<string>, name: string) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { Link2, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Settings, Square } from "lucide-react";
+import { ConnectionQuality, ConnectionState } from "livekit-client";
 import { useEffect, useId, useRef, useState } from "react";
 import { Header } from "@/components/brand/header";
 import { Avatar } from "@/components/ui/avatar";
@@ -27,7 +28,8 @@ type LiveControls = {
   room: RoomView;
   feedback: string;
   warning: string;
-  connectionStatus: string;
+  connectionStatus: ConnectionState;
+  connectionQuality: ConnectionQuality;
   invite: string;
   busy: boolean;
   onCopy: () => void;
@@ -88,7 +90,13 @@ export function MeetingRoom({ demoParticipants = [], live }: {
               : screen.ready ? "Apresentação reservada. Use Selecionar tela para abrir o seletor do navegador."
                 : screenPhase === "available" ? "Compartilhamento disponível."
                   : "Compartilhamento indisponível no momento.";
-  const audioDisabled = live?.busy || !!audio?.pending || live?.connectionStatus !== "Conectado";
+  const connected = live?.connectionStatus === ConnectionState.Connected;
+  const canSend = connected && live?.connectionQuality !== ConnectionQuality.Lost;
+  const quality = live?.connectionQuality;
+  const connectionNotice = quality === ConnectionQuality.Poor ? "Qualidade da conexão reduzida."
+    : quality === ConnectionQuality.Lost ? "Conexão instável. Aguarde a recuperação."
+      : quality === ConnectionQuality.Good || quality === ConnectionQuality.Excellent ? "Qualidade da conexão boa." : "";
+  const audioDisabled = live?.busy || !!audio?.pending || !canSend;
   const microphoneStatus = audio?.pending === "enable" ? "Solicitando acesso ao microfone…"
     : audio?.pending === "disable" ? "Desativando microfone…"
     : audio?.pending === "device" ? "Trocando dispositivo de áudio…"
@@ -139,7 +147,16 @@ export function MeetingRoom({ demoParticipants = [], live }: {
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Sala de reunião</h1>
           {live?.room.isCreator && <Button variant="danger" disabled={live.busy} onClick={live.onClose}>Encerrar reunião</Button>}
         </div>
-        {live && <p role="status" aria-label="Estado da conexão" className="mb-4 text-sm text-room-muted">{live.connectionStatus}</p>}
+        {live && (
+          <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-room-muted">
+            <p role="status" aria-atomic="true" aria-label="Estado da conexão">
+              {connected ? "Conectado" : "Reconectando…"}
+            </p>
+            <p role="status" aria-atomic="true" className="break-words">{connected && connectionNotice}</p>
+            {!connected && <p className="break-words">{live.connectionStatus === ConnectionState.SignalReconnecting
+              ? "Restabelecendo a sinalização da reunião." : "Restabelecendo a conexão de mídia da reunião."}</p>}
+          </div>
+        )}
         <div className="room-grid grid flex-1 gap-4" data-chat-open={chatOpen}>
           <PresentationStage presentation={screen?.presentation} />
 
@@ -185,7 +202,7 @@ export function MeetingRoom({ demoParticipants = [], live }: {
           </section>
           <ChatPanel id={chatId} open={chatOpen} onClose={closeChat} preview={!live}
             messages={chat?.messages} composer={composer} onSend={live?.onSendChat}
-            connected={!!chat && live?.connectionStatus === "Conectado" && !live.busy} />
+            connected={!!chat && canSend && !live?.busy} />
         </div>
       </main>
       <footer className="border-t border-room-line bg-room-panel/50 px-5 py-4">
@@ -200,7 +217,7 @@ export function MeetingRoom({ demoParticipants = [], live }: {
         )}
         {live && (
           <div className="mx-auto mb-3 grid max-w-2xl gap-2 text-center">
-            <p role="status" className="text-sm text-room-muted">{live.feedback || live.warning}</p>
+            <p role="status" aria-atomic="true" className="break-words text-sm text-room-muted">{live.feedback || live.warning}</p>
             {live.invite && (
               <label className="grid min-w-0 gap-1 text-sm text-room-muted">
                 Link de convite
@@ -225,7 +242,7 @@ export function MeetingRoom({ demoParticipants = [], live }: {
               <IconButton label={screenLabel}
                 variant={screen.sharing ? "primary" : "secondary"} aria-describedby={screenStatusId}
                 disabled={live?.busy || screen.pending || (!screen.sharing && (!screen.available ||
-                  live?.connectionStatus !== "Conectado" || (!screen.ready && screenPhase !== "available")))}
+                  !canSend || (!screen.ready && screenPhase !== "available")))}
                 onClick={live?.onToggleScreen}
                 icon={screen.sharing ? <Square aria-hidden="true" className="size-5" /> : <MonitorUp aria-hidden="true" className="size-5" />} />
               <span aria-hidden="true" className="text-center text-sm leading-tight text-room-muted">{screenLabel}</span>
@@ -271,7 +288,7 @@ export function MeetingRoom({ demoParticipants = [], live }: {
           <div className="mx-auto mt-3 grid max-w-xl justify-items-center gap-2 text-sm text-room-muted">
             {screen.available && <label className="flex flex-wrap items-center justify-center gap-2">
               Qualidade da tela
-              <select value={screen.profile} disabled={screen.pending || screen.sharing || live.busy}
+              <select value={screen.profile} disabled={screen.pending || screen.sharing || live.busy || !canSend}
                 onChange={(event) => live.onScreenProfile(event.target.value as ScreenProfile)}
                 className="focus-ring min-h-11 max-w-full rounded-lg border border-room-line bg-ink px-2 text-surface">
                 {Object.entries(screenProfiles).map(([id, profile]) =>

@@ -1,10 +1,11 @@
 import { EventEmitter } from "node:events";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ConnectionState, DisconnectReason, RoomEvent, Track, TrackEvent } from "livekit-client";
+import { ConnectionQuality, ConnectionState, DisconnectReason, RoomEvent, Track, TrackEvent } from "livekit-client";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LiveMeeting } from "@/components/meeting/live-meeting";
 import { InvitePreview } from "@/components/meeting/invite-preview";
+import { RoomAccess } from "@/components/meeting/room-access";
 import { chatTopic } from "@/lib/meeting-chat";
 
 const sdk = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ const sdk = vi.hoisted(() => ({
   room: undefined as unknown as EventEmitter & {
     state: ConnectionState;
     canPlaybackAudio: boolean;
+    localParticipant: object;
     remoteParticipants: Map<string, {
       identity: string; name: string; isMicrophoneEnabled?: boolean; isSpeaking?: boolean;
     }>;
@@ -208,16 +210,72 @@ it("pede confirmação antes do encerramento e apresenta o encerramento remoto",
   await screen.findByRole("list", { name: "Participantes conectados" });
   expect(screen.queryByRole("button", { name: "Encerrar reunião" })).not.toBeInTheDocument();
   act(() => { sdk.room.emit(RoomEvent.Disconnected, DisconnectReason.ROOM_DELETED); });
-  expect(screen.getByRole("status")).toHaveTextContent("Esta reunião foi encerrada.");
+  expect(await screen.findByText("Esta reunião foi encerrada.")).toBeVisible();
 });
 
 it("oferece retentativa quando a conexão falha", async () => {
   sdk.connect.mockRejectedValueOnce(new Error("Sinalização indisponível no teste"));
   const retry = vi.fn();
   render(<LiveMeeting connection={admission} onRetry={retry} />);
-  expect(await screen.findByText(/Falha de conexão com a reunião/)).toBeVisible();
+  expect(await screen.findByText(/Não foi possível conectar ao serviço de comunicação/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   expect(retry).toHaveBeenCalledOnce();
+});
+
+it("explica a sessão expirada e só volta à pré-entrada por escolha do usuário", async () => {
+  fetchRoom.mockResolvedValueOnce(Response.json(admission))
+    .mockResolvedValueOnce(Response.json({ roomId }))
+    .mockResolvedValueOnce(Response.json({ error: "session_expired" }, { status: 401 }));
+  render(<RoomAccess roomId={roomId} />);
+  await screen.findByRole("list", { name: "Participantes conectados" });
+  act(() => {
+    sdk.room.state = ConnectionState.Disconnected;
+    sdk.room.emit(RoomEvent.Disconnected, DisconnectReason.SIGNAL_CLOSE);
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+  expect(await screen.findByText(/Sua sessão expirou/)).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Seu nome" })).not.toBeInTheDocument();
+  expect(JSON.parse(fetchRoom.mock.calls.at(-1)![1].body)).toEqual({ action: "reconnect" });
+  fireEvent.click(screen.getByRole("button", { name: "Voltar à pré-entrada" }));
+  expect(await screen.findByRole("textbox", { name: "Seu nome" })).toBeVisible();
+  expect(sdk.connect).toHaveBeenCalledOnce();
+});
+
+it("filtra qualidade de participantes remotos e deixa o microfone desligado após recuperar a mídia", async () => {
+  const track = testTrack();
+  sdk.capture.mockResolvedValueOnce(track);
+  render(<LiveMeeting connection={admission} onRetry={vi.fn()} enableMicrophone />);
+  const mic = await screen.findByRole("button", { name: "Microfone" });
+  await waitFor(() => expect(mic).toHaveAttribute("aria-pressed", "true"));
+  vi.useFakeTimers();
+  try {
+    act(() => {
+      sdk.room.emit(RoomEvent.ConnectionQualityChanged, ConnectionQuality.Poor, { identity: "remote" });
+      vi.advanceTimersByTime(1_600);
+    });
+    expect(screen.queryByText("Qualidade da conexão reduzida.")).not.toBeInTheDocument();
+    act(() => {
+      sdk.room.emit(RoomEvent.ConnectionQualityChanged, ConnectionQuality.Poor, sdk.room.localParticipant);
+      vi.advanceTimersByTime(1_600);
+    });
+    expect(screen.getByText("Qualidade da conexão reduzida.")).toBeVisible();
+    act(() => {
+      sdk.room.state = ConnectionState.Reconnecting;
+      sdk.room.emit(RoomEvent.ConnectionStateChanged, sdk.room.state);
+    });
+    expect(screen.getByText("Restabelecendo a conexão de mídia da reunião.")).toBeVisible();
+    await act(async () => { fireEvent.click(mic); });
+    act(() => {
+      sdk.room.state = ConnectionState.Connected;
+      sdk.room.emit(RoomEvent.Reconnected);
+    });
+    expect(mic).toHaveAttribute("aria-pressed", "false");
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(sdk.capture).toHaveBeenCalledOnce();
+    expect(sdk.publish).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("valida a pré-entrada, indica carregamento e exibe sala lotada", async () => {

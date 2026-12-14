@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+### Etapa 09 — Experiência da reunião e reconexão
+
+- Estados distintos para perda de sinalização, recuperação da mídia e desconexão definitiva, com indicador de qualidade baseado nos eventos do SDK.
+- Retorno manual com nova credencial para a sessão ativa, tratamento de sessão expirada e liberação dos recursos anteriores.
+- Validação de reconexão com LiveKit e Chromium, incluindo áudio, tela, chat, isolamento e encerramento durante a interrupção.
+
 ### Etapa 08 — Chat temporário em tempo real
 
 - Painel recolhível com indicação de mensagens não lidas, horário, autoria e distinção visual das próprias mensagens.

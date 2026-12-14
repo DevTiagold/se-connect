@@ -163,15 +163,18 @@ class Meetings {
     await this.serialize(id, () => this.activeMeeting(id));
   }
 
-  async resume(id: string, cookie?: string) {
+  async resume(id: string, cookie?: string, requireSession = false) {
     return this.serialize(id, async () => {
       const { meeting, config, capacity } = await this.activeMeeting(id);
-      if (!cookie) return null;
+      if (!cookie && !requireSession) return null;
       let member;
       try {
         member = this.authenticate(meeting, config, cookie);
       } catch (error) {
-        if (error instanceof RoomError && error.code === "unauthorized") return null;
+        if (error instanceof RoomError && error.code === "unauthorized") {
+          if (requireSession) throw new RoomError("session_expired");
+          return null;
+        }
         throw error;
       }
       return this.admit(meeting, config, member, capacity);

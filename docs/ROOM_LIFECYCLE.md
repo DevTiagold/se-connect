@@ -29,6 +29,8 @@ Na Etapa 05, recuperar uma sessão mantém a identidade do participante e inicia
 
 Na Etapa 08, a reconexão automática conserva o chat que a aba já recebeu e o rascunho em edição. Atualizar a página, retomar após uma desconexão definitiva ou ingressar pela primeira vez abre um histórico vazio. Sair e encerrar a reunião descartam as mensagens na interface. [Ciclo do chat](CHAT.md)
 
+Na Etapa 09, o retorno após perda definitiva usa o POST `reconnect`. O backend exige uma sessão válida e verifica se o SID da reunião continua ativo antes de emitir outro JWT para a mesma identidade. A falta de sessão oferece retorno explícito à pré-entrada. Sala encerrada ou expirada permanece terminal. [Recuperação de conexão](RECONNECTION.md)
+
 ## Encerramento e tokens antigos
 
 A prova de conceito verifica primeiro que um token legítimo permite conexão. Com um participante ainda conectado, chama `DeleteRoom`, confirma a desconexão e a ausência da sala e tenta entrar diretamente no LiveKit com o JWT ainda válido. O teste exige rejeição por sala inexistente e confirma que a tentativa deixou a sala ausente. Em paralelo, a outra sala permanece conectada. A emissão no backend também deve recusar novas credenciais após a exclusão.

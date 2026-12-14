@@ -4,6 +4,8 @@ O Se Connect é uma plataforma de reuniões temporárias pelo navegador, sem con
 
 O botão **Chat** abre ou recolhe o painel da reunião. Use **Enter** para enviar e **Shift + Enter** para quebrar a linha. O indicador conta mensagens recebidas com o painel fechado. Cada aba guarda temporariamente suas últimas mensagens em memória. [Chat e ciclo do histórico](docs/CHAT.md)
 
+Ao perder a conexão, aguarde a tentativa automática do LiveKit. Se ela terminar sem recuperação, use **Tentar novamente** para recuperar a sessão da reunião. O microfone começa desligado nesse retorno manual. [Estados da conexão e comportamento da mídia](docs/RECONNECTION.md)
+
 Em desenvolvimento local, a sala também oferece compartilhamento experimental de tela. Selecione **Qualidade da tela**, use **Compartilhar tela** para reservar a apresentação e **Selecionar tela** para escolher a origem no navegador. O padrão Equilibrado solicita até 1080p a 30 FPS. Alta fluidez solicita até 1080p a 60 FPS. Os demais participantes podem abrir a apresentação em tela cheia e consultar as métricas do navegador. [Guia de compartilhamento](docs/SCREEN_SHARING.md) · [Desempenho e homologação](docs/STREAMING_PERFORMANCE.md) · [Controle de apresentação e seus limites](docs/EXCLUSIVE_SCREEN_SHARING.md).
 
 ## Pré-requisitos no Windows

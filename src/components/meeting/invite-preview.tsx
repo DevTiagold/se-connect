@@ -11,10 +11,11 @@ import { normalizeName, validateName } from "@/lib/meeting-entry";
 import { requestProof, roomApi, roomRequest, RoomRequestError } from "@/lib/room-client";
 import { isRoomEnded, type RoomConnection, type RoomErrorCode } from "@/lib/room-contract";
 
-export function InvitePreview({ roomId, onAdmission, onRoomEnded }: {
+export function InvitePreview({ roomId, onAdmission, onRoomEnded, focusName = false }: {
   roomId?: string;
   onAdmission?: (connection: RoomConnection, enableMicrophone: boolean) => void;
   onRoomEnded?: (code: RoomErrorCode) => void;
+  focusName?: boolean;
 }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string>();
@@ -41,7 +42,10 @@ export function InvitePreview({ roomId, onAdmission, onRoomEnded }: {
     setPending(true);
     try {
       if (submission.current?.name !== normalized) submission.current = { name: normalized, proof: requestProof() };
-      onAdmission(await roomRequest<RoomConnection>(roomApi(roomId), { action: "join", ...submission.current }), enableMicrophone);
+      const connection = await roomRequest<RoomConnection>(
+        roomApi(roomId), { action: "join", ...submission.current }, AbortSignal.timeout(15_000),
+      );
+      onAdmission(connection, enableMicrophone);
     } catch (error) {
       if (error instanceof RoomRequestError && isRoomEnded(error.code)) onRoomEnded?.(error.code);
       setFeedback(error instanceof Error ? error.message : "Não foi possível entrar na reunião.");
@@ -68,7 +72,7 @@ export function InvitePreview({ roomId, onAdmission, onRoomEnded }: {
           </div>
           <form id="invite-form" noValidate onSubmit={join}>
             <Input ref={input} label="Seu nome" autoComplete="name" placeholder="Digite seu nome"
-              value={name} error={error} required
+              value={name} error={error} autoFocus={focusName} required
               onChange={(event) => { setName(event.target.value); setError(undefined); setFeedback(""); }}
             />
           </form>

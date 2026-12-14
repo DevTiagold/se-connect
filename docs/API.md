@@ -8,10 +8,11 @@
 | `GET /sala/[roomId]/api` | Identificador no caminho | 200 e `{ "roomId": "..." }` se a reunião estiver ativa. |
 | `POST /sala/[roomId]/api` | `{ "action": "join", "name": "...", "proof": "..." }` | 200. Admite o convidado e entrega sua sessão e credencial. |
 | `POST /sala/[roomId]/api` | `{ "action": "resume" }` | 200 com credencial para a identidade do cookie válido ou `null` para exibir a pré-entrada. |
+| `POST /sala/[roomId]/api` | `{ "action": "reconnect" }` | 200 com credencial para a identidade da sessão ativa. 401 com `session_expired` se ela não puder ser recuperada. Salas encerradas ou expiradas retornam 410. |
 | `POST /sala/[roomId]/api` | `{ "action": "leave" }` | 200 e `{ "roomId": "..." }`. Remove a conexão individual, revoga a sessão da aplicação e expira o cookie. |
 | `POST /sala/[roomId]/api` | `{ "action": "close" }` | 200 e `{ "roomId": "..." }`. Exige a sessão do criador, exclui a sala no LiveKit e expira o cookie do solicitante. |
 
-Uma credencial contém `{ "roomId", "creatorId", "token", "url", "screenSharing" }`. O token autoriza ingresso, inscrição e publicação de `microphone` na sala indicada, com validade inicial de até 120 segundos. `screenSharing` indica se a sala oferece o fluxo experimental de autorização temporária para tela. O navegador solicita autorização ao iniciar cada captura. O convite contém apenas a origem da aplicação e `/sala/[roomId]`. O cookie assinado `seconnect_meeting` tem o caminho da sala, atributos HttpOnly e SameSite=Lax, e Secure em HTTPS.
+Uma credencial contém `{ "roomId", "creatorId", "token", "url", "screenSharing" }`. O token autoriza ingresso, inscrição, publicação de `microphone` e publicação de dados (`canPublishData`) na sala indicada, com validade inicial de até 120 segundos. `screenSharing` indica se a sala oferece o fluxo experimental de autorização temporária para tela. O navegador solicita autorização ao iniciar cada captura. O convite contém apenas a origem da aplicação e `/sala/[roomId]`. O cookie assinado `seconnect_meeting` tem o caminho da sala, atributos HttpOnly e SameSite=Lax, e Secure em HTTPS.
 
 As operações `screen-status`, `screen-reserve`, `screen-publish` e `screen-release` usam o mesmo POST e exigem sessão da sala. As três mutações recebem o identificador de tentativa `attempt`. Veja o [contrato de apresentação](EXCLUSIVE_SCREEN_SHARING.md).
 

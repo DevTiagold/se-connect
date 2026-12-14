@@ -26,6 +26,7 @@ export const roomErrors = {
   invalid_name: [400, "Informe um nome válido de até 60 caracteres."],
   invalid_request: [400, "Não foi possível entender a solicitação."],
   unauthorized: [401, "A sessão desta sala não é válida. Entre novamente pelo convite."],
+  session_expired: [401, "Sua sessão expirou ou não está mais disponível. Entre novamente pelo convite."],
   forbidden: [403, "Você não tem permissão para realizar esta ação."],
   room_not_found: [404, "Esta sala não existe."],
   room_full: [409, "A sala está lotada. Tente novamente quando houver uma vaga."],

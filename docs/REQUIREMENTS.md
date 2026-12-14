@@ -2,7 +2,7 @@
 
 Os requisitos abaixo definem o MVP. Somente verificações já executadas na etapa correspondente podem sustentar o estado validado.
 
-| ID | Requisito | Critério de aceitação | Estado na Etapa 08 |
+| ID | Requisito | Critério de aceitação | Estado na Etapa 09 |
 | --- | --- | --- | --- |
 | RF-01 | Criar salas sem cadastro | A criação pública gera uma sala temporária distinta. | Implementado. |
 | RF-02 | Entrar apenas com o nome | Um convidado entra pelo convite sem conta ou instalação. | Implementado. |
@@ -14,7 +14,7 @@ Os requisitos abaixo definem o MVP. Somente verificações já executadas na eta
 | RF-08 | Limitar a uma tela simultânea por sala | A autoridade de mídia impede uma segunda publicação mesmo em pedidos concorrentes. | Parcial. O coordenador serializa as reservas e altera a permissão da conexão do titular. A garantia integral com JWTs renovados no self-hosted continua pendente. |
 | RF-09 | Trocar mensagens temporárias | As mensagens chegam apenas à sala autorizada, com identidade verificada pelo transporte e histórico descartável. | Implementado por meio do canal confiável do LiveKit, com histórico em memória por aba. [Chat da reunião](CHAT.md). |
 | RF-10 | Exibir participantes | Entradas e saídas atualizam a lista da sala. | Implementado com eventos do LiveKit, contagem, avatares, criador e indicação do próprio usuário. |
-| RF-11 | Reconectar automaticamente | Após instabilidade, recuperar a autorização e o estado da própria sala. | Parcial. O SDK trata reconexões e a aplicação recupera sessões válidas ao atualizar. A homologação em redes instáveis segue pendente. |
+| RF-11 | Reconectar automaticamente | Após instabilidade, recuperar a autorização e o estado da própria sala. | O SDK trata interrupções temporárias e o retorno manual verifica a sessão e a sala após perda definitiva. Troca de rede e qualidade perceptiva seguem em homologação. [Estados e recuperação](RECONNECTION.md) |
 | RF-12 | Apresentar a página inicial | Marca, formulário acessível, idioma e validações locais. | Preservado. |
 | RF-13 | Exibir a prévia de pré-entrada | Formulário e controles futuros identificados em desenvolvimento. | Preservado. |
 | RF-14 | Exibir a prévia de reunião | Layout, painel de chat e participantes fictícios identificados. | Preservado. |

@@ -167,6 +167,10 @@ export class MeetingAudio {
         this.microphone = captured;
         captured.on(TrackEvent.Ended, this.captureEnded);
         await this.room.localParticipant.publishTrack(captured, { source: Track.Source.Microphone });
+        if (this.microphone !== captured) {
+          await this.room.localParticipant.unpublishTrack(captured).catch(() => {});
+          return;
+        }
         this.update({ active: this.microphone === captured });
       }
     } catch (error) {

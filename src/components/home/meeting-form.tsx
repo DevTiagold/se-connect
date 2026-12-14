@@ -54,6 +54,7 @@ export function MeetingForm() {
       const result = await roomRequest<{ roomId: string }>(
         roomId ? roomApi(roomId) : "/api/rooms",
         roomId ? { ...credentials, action: "join" } : credentials,
+        AbortSignal.timeout(15_000),
       );
       window.location.assign(roomPath(result.roomId));
     } catch (error) {
@@ -117,7 +118,7 @@ export function MeetingForm() {
           {pending === "join" ? "Entrando na reunião…" : "Participar de uma reunião"}
         </Button>
       </form>
-      <div role="status">
+      <div role="status" aria-atomic="true">
         {message && <p className="mt-4 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{message}</p>}
       </div>
     </Card>

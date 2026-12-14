@@ -24,6 +24,8 @@ O histórico reside na memória da aba. Mensagens anteriores ficam nas abas que 
 
 Uma conexão aberta com um JWT anterior à concessão de dados mantém a permissão original enquanto estiver ativa. O LiveKit renova o JWT a partir das permissões da conexão. Com a aplicação atualizada, recarregar a página solicita uma nova credencial pela sessão autenticada. Em desenvolvimento, a recarga de código aplica a implementação atual do coordenador aos registros de sala ativos. As atualizações de permissão de tela preservam a concessão de dados que estiver vigente na conexão. [Renovação de JWT no LiveKit 1.13.11](https://github.com/livekit/livekit/blob/v1.13.11/pkg/service/roommanager.go#L1085-L1118)
 
+A Etapa 08 foi integrada pelo PR #9, após o encerramento do PR #8 sem merge. O retorno manual da Etapa 09 emite uma credencial com a concessão de dados atual quando a sessão ainda é válida. O SDK preserva o contexto local durante a reconexão na mesma instância. [Reconexão e retorno manual](RECONNECTION.md)
+
 ## Homologação
 
 Inicie o LiveKit e o Next.js conforme o [README](../README.md). Crie uma sala e abra o convite em outro perfil do navegador. Recolha o painel no segundo participante, envie duas mensagens e confira o contador. Reabra o painel, responda com texto multilinha e verifique autoria, horário e rolagem. Compare o histórico após atualizar e ao abrir o convite em um terceiro perfil. Verifique o chat durante uma conversa por voz e uma apresentação e encerre pelo botão do criador.
