@@ -857,6 +857,85 @@ test("A–D, H e I — publica, recebe e mede a tela com áudio simultâneo, tel
   await expect(host.getByRole("status", { name: "Estado do compartilhamento" })).toContainText("encerrado pelo navegador");
 });
 
+test("mantém os mesmos controles acessíveis na tela cheia nativa e na ampliação local", async ({ meetingPages }) => {
+  const [host, guest] = await Promise.all([meetingPages.newPage(), meetingPages.newPage()]);
+  await Promise.all([instrument(host, 1280, 720), instrument(guest)]);
+  await guest.setViewportSize({ width: 1440, height: 900 });
+  await create(host, meetingPages.rooms, "Apresentador de teste da barra");
+  await join(guest, await invite(host), "Espectador de teste da barra");
+  await profile(host).selectOption("economical");
+  await start(host).click();
+  await expect(choose(host)).toHaveAttribute("data-active", "true");
+  await choose(host).click();
+  await expect(stop(host)).toHaveAttribute("data-active", "true");
+  await receive(guest);
+
+  const controls = guest.getByRole("group", { name: "Controles da reunião" });
+  const original = (await controls.elementHandle())!;
+  const expand = guest.getByRole("button", { name: "Tela cheia", exact: true });
+  const exit = guest.getByRole("button", { name: "Sair da tela cheia" });
+  await expand.click();
+  await expect(exit).toBeVisible();
+  await expect.poll(() => controls.evaluate((element) => document.fullscreenElement?.contains(element))).toBe(true);
+  expect(await controls.evaluate((element, previous) => element === previous, original)).toBe(true);
+  await expect(controls.getByRole("button")).toHaveCount(6);
+  const microphone = controls.getByRole("button", { name: "Microfone" });
+  await microphone.focus();
+  await guest.keyboard.press("Space");
+  await expect(microphone).toHaveAttribute("aria-pressed", "true");
+  await microphone.click();
+  await expect(microphone).toHaveAttribute("aria-pressed", "false");
+  await expect(controls.getByRole("button", { name: "Compartilhar tela" })).toBeDisabled();
+  await microphone.focus();
+  for (const name of ["Ocultar painel de chat", "Copiar convite", "Configurações de áudio", "Sair da reunião"]) {
+    await guest.keyboard.press("Tab");
+    await expect(controls.getByRole("button", { name, exact: true })).toBeFocused();
+  }
+
+  await controls.getByRole("button", { name: "Ocultar painel de chat" }).click();
+  const editor = host.getByRole("textbox", { name: "Mensagem", exact: true });
+  await editor.fill("Mensagem sintética de teste em tela cheia");
+  await editor.press("Enter");
+  await controls.getByRole("button", { name: "Abrir painel de chat, 1 mensagem não lida" }).click();
+  await expect(guest.getByRole("textbox", { name: "Mensagem", exact: true })).toBeFocused();
+  await expect(guest.getByRole("log").getByText("Mensagem sintética de teste em tela cheia", { exact: true })).toBeVisible();
+
+  const settings = controls.getByRole("button", { name: "Configurações de áudio" });
+  await settings.focus();
+  await guest.keyboard.press("Enter");
+  await expect(settings).toHaveAttribute("aria-expanded", "true");
+  const panel = guest.getByRole("region", { name: "Configurações de áudio" });
+  const dockBox = (await controls.boundingBox())!;
+  const panelBox = (await panel.boundingBox())!;
+  expect(panelBox.y + panelBox.height).toBeLessThan(dockBox.y);
+  await panel.getByRole("combobox", { name: "Microfone" }).focus();
+  await guest.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(settings).toBeFocused();
+
+  await mkdir("artifacts/stage10.1/depois", { recursive: true });
+  await guest.screenshot({ path: "artifacts/stage10.1/depois/tela-cheia-1440.png", caret: "initial" });
+  await exit.click();
+  await expect(expand).toBeVisible();
+
+  await guest.setViewportSize({ width: 320, height: 640 });
+  await expand.evaluate((button) => {
+    const room = button.closest<HTMLElement>(".room-window")!;
+    Object.defineProperty(room, "requestFullscreen", {
+      value: () => Promise.reject(new DOMException("Tela cheia indisponível no teste", "NotAllowedError")),
+    });
+  });
+  await expand.click();
+  const dialog = guest.getByRole("dialog", { name: "Sala de reunião" });
+  await expect(dialog.getByRole("group", { name: "Controles da reunião" }).getByRole("button")).toHaveCount(6);
+  expect(await controls.evaluate((element, previous) => element === previous, original)).toBe(true);
+  await expect(exit).toBeFocused();
+  await guest.screenshot({ path: "artifacts/stage10.1/depois/ampliacao-320.png", caret: "initial" });
+  await guest.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(expand).toBeFocused();
+});
+
 test("E — isola apresentações publicadas em duas salas", async ({ meetingPages }) => {
   const [first, second, firstGuest, secondGuest] = await Promise.all(
     Array.from({ length: 4 }, () => meetingPages.newPage()),
