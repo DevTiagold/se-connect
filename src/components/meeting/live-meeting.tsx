@@ -52,6 +52,7 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
     screenController.current = presentation ?? null;
     let connectedOnce = false;
     let failed = false;
+    let lastView: RoomView | undefined;
     let qualityTimer: ReturnType<typeof setTimeout> | undefined;
     let disconnecting: Promise<void> | undefined;
 
@@ -72,7 +73,14 @@ export function LiveMeeting({ connection, onRetry, enableMicrophone = false }: {
         id: participant.identity, name: participant.name ?? "Participante", isCreator: participant.identity === creatorId,
         microphone: participant.isMicrophoneEnabled, speaking: participant.isMicrophoneEnabled && participant.isSpeaking,
       }));
-      setView({ roomId, selfId, participants, isCreator: selfId === creatorId });
+      if (lastView?.selfId === selfId && lastView.participants.length === participants.length &&
+        lastView.participants.every((previous, index) => {
+          const current = participants[index];
+          return current.id === previous.id && current.name === previous.name &&
+            current.microphone === previous.microphone && current.speaking === previous.speaking;
+        })) return;
+      lastView = { roomId, selfId, participants, isCreator: selfId === creatorId };
+      setView(lastView);
     }
 
     function connected() {

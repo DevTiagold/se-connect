@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { roomApi, roomRequest, RoomRequestError } from "@/lib/room-client";
 import { isRoomEnded, roomErrors, type RoomConnection, type RoomErrorCode } from "@/lib/room-contract";
 import { InvitePreview } from "./invite-preview";
-import { LiveMeeting } from "./live-meeting";
 import { RoomNotice } from "./room-notice";
+
+type LiveMeetingComponent = typeof import("./live-meeting").LiveMeeting;
 
 type Access =
   | { stage: "loading" }
@@ -16,6 +17,8 @@ type Access =
 export function RoomAccess({ roomId }: { roomId: string }) {
   const [access, setAccess] = useState<Access>({ stage: "loading" });
   const [request, setRequest] = useState({ attempt: 0, action: "resume" as "resume" | "reconnect" });
+  const [Meeting, setMeeting] = useState<LiveMeetingComponent>();
+  const needsClient = access.stage === "meeting" && !Meeting;
 
   function retry(action: "resume" | "reconnect") {
     setAccess({ stage: "loading" });
@@ -47,6 +50,17 @@ export function RoomAccess({ roomId }: { roomId: string }) {
     return () => abort.abort();
   }, [roomId, request]);
 
+  useEffect(() => {
+    if (!needsClient) return;
+    let active = true;
+    void import("./live-meeting").then(({ LiveMeeting }) => {
+      if (active) setMeeting(() => LiveMeeting);
+    }, () => {
+      if (active) setAccess({ stage: "notice", retry: true, message: "Não foi possível carregar a reunião." });
+    });
+    return () => { active = false; };
+  }, [needsClient]);
+
   switch (access.stage) {
     case "loading":
       return <RoomNotice message={request.action === "reconnect" ? "Verificando sua sessão…" : "Verificando a reunião…"} />;
@@ -54,7 +68,9 @@ export function RoomAccess({ roomId }: { roomId: string }) {
       return <InvitePreview roomId={roomId} onRoomEnded={ended} focusName={access.focusName}
         onAdmission={(connection, enableMicrophone) => setAccess({ stage: "meeting", connection, enableMicrophone })} />;
     case "meeting":
-      return <LiveMeeting connection={access.connection} onRetry={() => retry("reconnect")} enableMicrophone={access.enableMicrophone} />;
+      return Meeting
+        ? <Meeting connection={access.connection} onRetry={() => retry("reconnect")} enableMicrophone={access.enableMicrophone} />
+        : <RoomNotice message="Conectando…" />;
     case "notice":
       return <RoomNotice message={access.message} focus
         onRetry={access.retry ? () => retry(request.action) : undefined}

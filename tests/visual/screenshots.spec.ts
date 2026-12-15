@@ -51,7 +51,55 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
       }
     }
 
-    if (width === 375 || width === 1440) await capture(page, `meeting-${width}`);
+    const controls = page.getByRole("group", { name: "Controles da reunião" });
+    const actions = controls.getByRole("button");
+    await expect(actions).toHaveCount(6);
+    const bounds = (await controls.boundingBox())!;
+    expect(bounds.x + bounds.width / 2).toBeCloseTo(width / 2, 0);
+    expect(bounds.y + bounds.height).toBeLessThan(page.viewportSize()!.height);
+    for (const action of await actions.all()) {
+      const box = (await action.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    await capture(page, `meeting-${width}`);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const afterScroll = (await controls.boundingBox())!;
+    expect(afterScroll.y).toBeCloseTo(bounds.y);
+    if (width < 768) expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    const toggle = controls.getByRole("button", { name: /^(Ocultar|Abrir) painel de chat/ });
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("complementary", { name: "Chat da reunião" })).toBeHidden();
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    expect((await controls.boundingBox())!.y).toBeCloseTo(bounds.y);
+    expect(await toggle.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })).toBe(true);
     expect(errors).toEqual([]);
   });
 }
+
+test("recoloca os controles acima da área ocupada por um teclado emulado", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 680 });
+  await page.goto("/preview/meeting");
+  const controls = page.getByRole("group", { name: "Controles da reunião" });
+  const toggle = controls.getByRole("button", { name: /^(Ocultar|Abrir) painel de chat/ });
+  await expect(toggle).toBeVisible();
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, { height: { value: 400 }, offsetTop: { value: 0 }, scale: { value: 1 } });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(async () => {
+    const box = (await controls.boundingBox())!;
+    return box.y + box.height;
+  }).toBeLessThan(400);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expectNoHorizontalOverflow(page);
+});

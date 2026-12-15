@@ -98,6 +98,7 @@ export class MeetingScreen {
     room.on(RoomEvent.Reconnecting, this.interrupt);
     room.on(RoomEvent.Connected, this.refresh).on(RoomEvent.Reconnected, this.refresh);
     this.timer = setInterval(this.refresh, 2_000);
+    this.onChange(this.state);
     this.sync();
   }
 
@@ -126,6 +127,11 @@ export class MeetingScreen {
       ? { identity: local.identity, name: local.name ?? "Participante", local: true, track: own, profile: this.state.profile }
       : presenter && presenter.identity !== local.identity && (selected || status.phase === "active")
         ? { ...presenter, local: false, track: selected?.track } : undefined;
+    const previous = this.state.presentation;
+    if (!presentation && !previous) return;
+    if (presentation && previous && presentation.local === previous.local && presentation.track === previous.track &&
+      presentation.identity === previous.identity && presentation.name === previous.name &&
+      (!presentation.local || (previous.local && presentation.profile === previous.profile))) return;
     this.update({ sharing: !!own, presentation });
   };
 
@@ -144,11 +150,15 @@ export class MeetingScreen {
         }
         this.attempt = undefined;
       }
-      this.update({ status, ready: this.state.ready && stillOwn });
+      const previous = this.state.status;
+      const ready = this.state.ready && stillOwn;
+      if (status.phase !== previous.phase || ready !== this.state.ready || ("presenter" in status &&
+        (!("presenter" in previous) || status.presenter.identity !== previous.presenter.identity ||
+          status.presenter.name !== previous.presenter.name))) this.update({ status, ready });
       this.sync();
     } catch {
       if (generation === this.generation && !this.capture) {
-        this.update({ status: { phase: "unavailable" } });
+        if (this.state.status.phase !== "unavailable") this.update({ status: { phase: "unavailable" } });
         this.sync();
       }
     } finally {

@@ -2,7 +2,7 @@
 
 O Next.js usa App Router, React e TypeScript estrito. Tailwind CSS, Geist e Lucide sustentam o [sistema de design](DESIGN_SYSTEM.md). A implantação inicial prevê um processo de coordenação do backend e um nó LiveKit, sem armazenamento permanente. O navegador conecta diretamente ao LiveKit para sinalização e WebRTC. Consulte o [ADR 0001](adr/0001-livekit-self-hosted-with-ephemeral-state.md).
 
-| Componente | Responsabilidade na Etapa 09 |
+| Componente | Responsabilidade |
 | --- | --- |
 | `src/app` e `src/components` | Página inicial, pré-entrada, sala pública, controles de áudio e mensagens de erro. A interface acompanha presença, microfone e atividade de voz. |
 | `src/lib/meeting-audio.ts` | Captura explícita, publicação, inscrição nas tracks remotas de microfone, seleção de dispositivos e limpeza da mídia na conexão existente. |
@@ -22,6 +22,8 @@ A infraestrutura fixa LiveKit Server **1.13.11**. O `livekit-server-sdk` **2.20.
 O LiveKit mantém salas e conexões em memória. Um coordenador no processo Node.js é compartilhado pelos handlers da aplicação via `globalThis`. As operações sobre a mesma sala são serializadas. A capacidade considera participantes já conectados e credenciais pendentes com janela curta, e o LiveKit aplica o limite na conexão. O backend verifica o SID LiveKit correspondente antes de emitir credenciais. A autorização do criador vem do registro de criação no backend.
 
 A interface lê a identidade local e os participantes remotos do SDK após conectar e atualiza a lista pelos eventos da sala. O coordenador usa consultas administrativas durante a admissão e uma reconciliação periódica dos SIDs para descartar registros expirados. A arquitetura exige uma única instância de coordenação. Consulte o [ciclo de vida](ROOM_LIFECYCLE.md).
+
+A interface carrega o cliente da reunião após a admissão. A lista de participantes e a apresentação publicam mudanças quando o conteúdo exibido muda. Na criação inicial, o coordenador usa o SID e a capacidade retornados pelo próprio `CreateRoom`. Em retentativas e admissões posteriores, ele consulta o LiveKit para confirmar o SID e a capacidade atual. [Medições e metodologia](PERFORMANCE_AND_STABILITY.md)
 
 O cliente acompanha os eventos de conexão e qualidade do LiveKit e deixa o SDK conduzir a reconexão automática. Após desconexão definitiva, a API valida a sessão e a sala antes de emitir uma credencial de retorno. [Estados e recuperação](RECONNECTION.md)
 

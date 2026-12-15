@@ -11,7 +11,7 @@ export function AudioSettings({ id, audio, disabled, onInput, onOutput }: {
   onOutput: (id?: string) => void;
 }) {
   return (
-    <section id={id} aria-labelledby={id + "-title"} className="mx-auto mb-3 grid max-w-2xl gap-3 rounded-xl border border-room-line bg-room-panel p-3">
+    <section id={id} aria-labelledby={id + "-title"} className="grid min-w-0 gap-3 rounded-xl border border-room-line bg-room-panel p-3">
       <h2 id={id + "-title"} className="text-sm font-semibold">Configurações de áudio</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1 text-sm text-room-muted">

@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/room-management, feat/audio-communication, feat/screen-sharing, feat/exclusive-screen-sharing, feat/screen-sharing-performance, feat/realtime-chat, feat/meeting-experience-reconnection]
+    branches: [main, feat/room-management, feat/audio-communication, feat/screen-sharing, feat/exclusive-screen-sharing, feat/screen-sharing-performance, feat/realtime-chat, feat/meeting-experience-reconnection, feat/stability-performance]
 
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
           node-version-file: package.json
           cache: npm
       - name: Instalar dependências
-        run: npm ci
+        run: npm ci --no-audit
       - name: Executar ESLint
         run: npm run lint
       - name: Verificar tipos
@@ -54,7 +54,7 @@ jobs:
           node-version-file: package.json
           cache: npm
       - name: Instalar dependências
-        run: npm ci
+        run: npm ci --no-audit
       - name: Instalar Chromium e dependências do sistema
         run: npx playwright install --with-deps chromium
       - name: Preparar credenciais descartáveis e iniciar o LiveKit

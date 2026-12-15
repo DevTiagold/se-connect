@@ -2,8 +2,23 @@
 
 ## Não lançado
 
+As Etapas 10 e 10.1 estão na branch `feat/stability-performance`, aguardando integração conjunta à `main`.
+
+### Etapa 10.1 — Barra fixa de controles da reunião
+
+- Barra flutuante com seis ações em ordem fixa, alvos de pelo menos 44 px, contador de mensagens não lidas e saída individual destacada.
+- Painéis de áudio e convite acima da barra e seletor de qualidade junto aos controles. As mensagens longas de áudio e apresentação ficam no conteúdo da reunião.
+- A mesma barra funciona na tela cheia do navegador e na ampliação dentro da página, com testes de rolagem, teclado e layout em seis larguras.
+
+### Etapa 10 — Estabilidade e desempenho
+
+- Carregamento da reunião sob demanda na pré-entrada, redução de atualizações repetidas da interface e reaproveitamento da resposta de criação do LiveKit.
+- Matriz de salas simultâneas e sessões prolongadas com áudio e tela sintéticos, chat, reconexão e verificação da liberação de recursos.
+- Medição da recuperação de vídeo por até um minuto após a retirada da restrição NetEm.
+
 ### Etapa 09 — Experiência da reunião e reconexão
 
+- Integrada à `main` no [PR #10](https://github.com/DevTiagold/se-connect/pull/10), commit `1420df5`.
 - Estados distintos para perda de sinalização, recuperação da mídia e desconexão definitiva, com indicador de qualidade baseado nos eventos do SDK.
 - Retorno manual com nova credencial para a sessão ativa, tratamento de sessão expirada e liberação dos recursos anteriores.
 - Validação de reconexão com LiveKit e Chromium, incluindo áudio, tela, chat, isolamento e encerramento durante a interrupção.

@@ -1,5 +1,7 @@
 # Desempenho do compartilhamento de tela
 
+Para as medições da Etapa 10, incluindo múltiplas salas e janelas mais longas de recuperação, consulte [Desempenho e estabilidade](PERFORMANCE_AND_STABILITY.md).
+
 A Etapa 07.1 é experimental em desenvolvimento local. Usa LiveKit Server 1.13.11, LiveKit Client 2.26.2 e VP8 para o vídeo da tela. Equilibrado permanece o perfil padrão.
 
 ## Configuração
