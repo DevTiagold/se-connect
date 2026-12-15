@@ -96,7 +96,15 @@ function SharedVideo({ track, video }: { track: Track; video: RefObject<HTMLVide
     className="h-full max-h-full w-full object-contain" />;
 }
 
-function ActivePresentation({ presentation }: { presentation: Presentation }) {
+type PresentationMode = "native" | "expanded";
+
+type PresentationStageProps = {
+  presentation?: Presentation;
+  fullscreenRoot?: RefObject<HTMLDivElement | null>;
+  onModeChange?: (mode?: PresentationMode) => void;
+};
+
+function ActivePresentation({ presentation, fullscreenRoot, onModeChange }: PresentationStageProps & { presentation: Presentation }) {
   const stage = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
@@ -105,60 +113,82 @@ function ActivePresentation({ presentation }: { presentation: Presentation }) {
   const enlarged = fullscreen || expanded;
 
   useEffect(() => {
-    const update = () => setFullscreen(document.fullscreenElement === stage.current);
+    const element = fullscreenRoot?.current ?? stage.current;
+    let ownsFullscreen = false;
+    const update = () => {
+      const active = document.fullscreenElement === element;
+      if (!active && !ownsFullscreen) return;
+      ownsFullscreen = active;
+      setFullscreen(active);
+      onModeChange?.(active ? "native" : undefined);
+    };
     document.addEventListener("fullscreenchange", update);
-    return () => document.removeEventListener("fullscreenchange", update);
-  }, []);
+    return () => {
+      document.removeEventListener("fullscreenchange", update);
+      if (element && document.fullscreenElement === element) void document.exitFullscreen().catch(() => {});
+      onModeChange?.(undefined);
+    };
+  }, [fullscreenRoot, onModeChange]);
 
   useEffect(() => {
     if (!expanded) return;
     expandButton.current?.focus();
     function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
         setExpanded(false);
-        if (!presentation.track) stage.current?.focus();
-      }
-      if (event.key !== "Tab") return;
-      const button = expandButton.current;
-      const summary = stage.current?.querySelector("summary");
-      if (!button) return;
-      if (!summary) {
-        event.preventDefault();
-        button.focus();
+        onModeChange?.(undefined);
+        if (presentation.track) expandButton.current?.focus();
+        else stage.current?.focus();
         return;
       }
-      if ((event.shiftKey && document.activeElement === button) || (!event.shiftKey && document.activeElement === summary)) {
+      if (event.key !== "Tab") return;
+      const element = fullscreenRoot?.current ?? stage.current;
+      const items = [...(element?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, a[href], [tabindex="0"]',
+      ) ?? [])].filter((item) => !item.closest("[hidden], [inert]") &&
+        (!item.closest("details:not([open])") || item.matches("summary")));
+      const first = items[0];
+      const last = items.at(-1);
+      if (first && last && (!element?.contains(document.activeElement) ||
+        (event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last))) {
         event.preventDefault();
-        (event.shiftKey ? summary : button).focus();
+        (event.shiftKey ? last : first).focus();
       }
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [expanded, presentation.track]);
+  }, [expanded, fullscreenRoot, onModeChange, presentation.track]);
 
   async function toggleFullscreen() {
-    const element = stage.current;
+    const element = fullscreenRoot?.current ?? stage.current;
     if (!element) return;
     if (document.fullscreenElement === element) {
       await document.exitFullscreen().catch(() => {});
     } else if (expanded) {
       setExpanded(false);
-      if (!presentation.track) element.focus();
+      onModeChange?.(undefined);
+      if (!presentation.track) stage.current?.focus();
     } else {
       try {
-        if (!document.fullscreenEnabled || !element.requestFullscreen) setExpanded(true);
-        else await element.requestFullscreen();
-      } catch {
-        if (element.isConnected) setExpanded(true);
-      }
+        if (document.fullscreenEnabled && element.requestFullscreen) {
+          await element.requestFullscreen();
+          return;
+        }
+      } catch { /* Keep the in-page presentation available if the browser refuses fullscreen. */ }
+      if (!stage.current?.isConnected) return;
+      setExpanded(true);
+      onModeChange?.("expanded");
     }
   }
 
+  const standaloneExpanded = expanded && !fullscreenRoot;
   return (
-    <section ref={stage} tabIndex={-1} aria-label="Tela compartilhada" role={expanded ? "dialog" : undefined}
-      aria-modal={expanded || undefined}
-      className={`flex min-w-0 flex-col gap-3 bg-ink p-3 sm:p-4 ${expanded ? "fixed inset-0 z-50" : "min-h-60 rounded-2xl border border-room-line"}`}>
+    <section ref={stage} tabIndex={-1} aria-label="Tela compartilhada" role={standaloneExpanded ? "dialog" : undefined}
+      aria-modal={standaloneExpanded || undefined}
+      className={`flex min-w-0 flex-col bg-ink ${enlarged ? "min-h-0 gap-2 p-2 sm:gap-3 sm:p-4" :
+        "min-h-60 gap-3 rounded-2xl border border-room-line p-3 sm:p-4"} ${standaloneExpanded ? "fixed inset-0 z-50" : ""}`}>
       <div className="flex min-w-0 items-center justify-between gap-3">
         <p className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
           {presentation.local ? "Você está apresentando" : presentation.name + " está apresentando"}
@@ -178,8 +208,8 @@ function ActivePresentation({ presentation }: { presentation: Presentation }) {
   );
 }
 
-export const PresentationStage = memo(function PresentationStage({ presentation }: { presentation?: Presentation }) {
-  if (presentation) return <ActivePresentation presentation={presentation} />;
+export const PresentationStage = memo(function PresentationStage({ presentation, ...fullscreen }: PresentationStageProps) {
+  if (presentation) return <ActivePresentation presentation={presentation} {...fullscreen} />;
   return (
     <section aria-label="Tela compartilhada" className="grid min-h-60 min-w-0 place-content-center justify-items-center gap-4 rounded-2xl border border-room-line bg-room-panel/40 p-5 text-center md:min-h-96">
       <span className="grid size-16 place-items-center rounded-2xl border border-room-line bg-room-panel text-room-muted">

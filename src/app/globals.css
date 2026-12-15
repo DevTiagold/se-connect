@@ -88,6 +88,144 @@
     box-shadow: 0 24px 60px -35px color-mix(in srgb, var(--se-navy) 35%, transparent);
   }
 
+  .room-window {
+    --room-controls-height: 5rem;
+    --room-keyboard-inset: 0px;
+    --room-dock-bottom: max(.75rem, env(safe-area-inset-bottom));
+    --room-controls-space: calc(var(--room-controls-height) + var(--room-dock-bottom) + var(--room-keyboard-inset) + .75rem);
+    padding-bottom: var(--room-controls-space);
+  }
+
+  .room-main :focus-visible {
+    scroll-margin-block-end: var(--room-controls-space);
+  }
+
+  .room-dock {
+    position: fixed;
+    z-index: 50;
+    inset-inline: max(.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+    inset-block-end: calc(var(--room-dock-bottom) + var(--room-keyboard-inset));
+    max-width: 30rem;
+    margin-inline: auto;
+    container-type: inline-size;
+  }
+
+  .room-dock-surface {
+    border: 1px solid var(--se-panel-line);
+    border-radius: 1.25rem;
+    padding: .5rem;
+    background: var(--se-panel);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+  }
+
+  .room-dock-actions {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: .25rem;
+  }
+
+  @container (width < 18.875rem) {
+    .room-dock-actions {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .room-control {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: .25rem;
+    text-align: center;
+    font-size: .6875rem;
+    line-height: 1.1;
+    color: var(--se-dark-muted);
+  }
+
+  .room-control > button {
+    width: 2.75rem;
+    padding-inline: 0;
+  }
+
+  .room-control > span:not(.sr-only) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .room-control:has(button[aria-pressed="true"], button[aria-expanded="true"], button[data-active]) > span:not(.sr-only) {
+    font-weight: 700;
+    color: var(--se-white);
+    text-decoration: underline;
+    text-underline-offset: .13em;
+  }
+
+  .room-dock-quality {
+    display: flex;
+    gap: .5rem;
+    margin-top: .5rem;
+    padding-top: .5rem;
+    border-top: 1px solid var(--se-panel-line);
+  }
+
+  .room-dock-popup {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: calc(100% + .375rem);
+    display: grid;
+    gap: .5rem;
+    max-height: calc(100dvh - var(--room-controls-space) - .75rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .25rem;
+  }
+
+  .room-media-status:not(:empty) {
+    margin-top: .75rem;
+  }
+
+  .room-window[data-presentation-mode="expanded"] {
+    position: fixed;
+    z-index: 40;
+    inset: 0;
+  }
+
+  .room-window[data-presentation-mode] {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .room-window[data-presentation-mode] .room-main {
+    max-width: none;
+    min-height: 0;
+    padding: max(.5rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right), env(safe-area-inset-left)) 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .room-window[data-presentation-mode] .room-grid {
+    min-height: min(7rem, 35dvh);
+    grid-template-rows: minmax(0, 1fr);
+    gap: .5rem;
+  }
+
+  .room-window[data-presentation-mode] .room-grid[data-chat-open="true"] {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 42%);
+  }
+
+  .room-window[data-presentation-mode] .room-chat {
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .room-window[data-presentation-mode] .room-media-status {
+    max-height: min(2.5rem, 8dvh);
+    overflow: auto;
+    margin-top: .25rem;
+    font-size: .75rem;
+  }
+
   @media (min-width: 64rem) {
     .room-grid[data-chat-open="true"] {
       grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem);
@@ -96,6 +234,14 @@
     .room-grid[data-chat-open="true"] .room-chat {
       grid-column: 2;
       grid-row: 1 / span 2;
+    }
+
+    .room-window[data-presentation-mode] .room-grid[data-chat-open="true"] {
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .room-window[data-presentation-mode] .room-grid[data-chat-open="true"] .room-chat {
+      grid-row: 1;
     }
   }
 }
