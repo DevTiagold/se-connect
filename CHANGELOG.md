@@ -2,8 +2,15 @@
 
 ## Não lançado
 
+### Etapa 10 — Estabilidade e desempenho
+
+- Carregamento da reunião sob demanda na pré-entrada, redução de atualizações repetidas da interface e reaproveitamento da resposta de criação do LiveKit.
+- Matriz de salas simultâneas e sessões prolongadas com áudio e tela sintéticos, chat, reconexão e verificação da liberação de recursos.
+- Medição da recuperação de vídeo por até um minuto após a retirada da restrição NetEm.
+
 ### Etapa 09 — Experiência da reunião e reconexão
 
+- Integrada à `main` no [PR #10](https://github.com/DevTiagold/se-connect/pull/10), commit `1420df5`.
 - Estados distintos para perda de sinalização, recuperação da mídia e desconexão definitiva, com indicador de qualidade baseado nos eventos do SDK.
 - Retorno manual com nova credencial para a sessão ativa, tratamento de sessão expirada e liberação dos recursos anteriores.
 - Validação de reconexão com LiveKit e Chromium, incluindo áudio, tela, chat, isolamento e encerramento durante a interrupção.

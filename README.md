@@ -82,6 +82,7 @@ Consulte o [guia de execução local](docs/EXECUCAO_LOCAL.md), a [configuração
 
 - [Requisitos do MVP](docs/REQUIREMENTS.md) e [roteiro](docs/ROADMAP.md).
 - [Arquitetura](docs/ARCHITECTURE.md), [ADR 0001](docs/adr/0001-livekit-self-hosted-with-ephemeral-state.md) e [ciclo de vida](docs/ROOM_LIFECYCLE.md).
+- [Desempenho e estabilidade](docs/PERFORMANCE_AND_STABILITY.md), com medições da Etapa 10 e comandos para repetir os ensaios de carga.
 - [API](docs/API.md), [sistema de design](docs/DESIGN_SYSTEM.md) e [estratégia futura de hospedagem](docs/DEPLOYMENT.md).
 - [Instruções do repositório](AGENTS.md) e [histórico de mudanças](CHANGELOG.md).
 
