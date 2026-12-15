@@ -2,6 +2,14 @@
 
 ## Não lançado
 
+As Etapas 10 e 10.1 estão na branch `feat/stability-performance`, aguardando integração conjunta à `main`.
+
+### Etapa 10.1 — Barra fixa de controles da reunião
+
+- Barra flutuante com seis ações em ordem fixa, alvos de pelo menos 44 px, contador de mensagens não lidas e saída individual destacada.
+- Painéis de áudio e convite acima da barra e seletor de qualidade junto aos controles. As mensagens longas de áudio e apresentação ficam no conteúdo da reunião.
+- A mesma barra funciona na tela cheia do navegador e na ampliação dentro da página, com testes de rolagem, teclado e layout em seis larguras.
+
 ### Etapa 10 — Estabilidade e desempenho
 
 - Carregamento da reunião sob demanda na pré-entrada, redução de atualizações repetidas da interface e reaproveitamento da resposta de criação do LiveKit.

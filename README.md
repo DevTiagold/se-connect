@@ -2,6 +2,8 @@
 
 O Se Connect é uma plataforma de reuniões temporárias pelo navegador, sem contas. Crie uma sala no LiveKit self-hosted e convide participantes por link ou código. A sala exibe quem está conectado e quem está falando. O microfone começa desligado, com opção de ativá-lo na pré-entrada ou durante a reunião.
 
+Na reunião, a barra fixa reúne **Microfone**, **Compartilhar tela**, **Chat**, **Convite**, **Configurações** e **Sair**. As configurações de áudio e o link de convite abrem acima da barra. Na tela cheia, os mesmos controles continuam disponíveis. O botão vermelho **Sair** desconecta apenas você. O criador pode usar **Encerrar reunião** para encerrar a sala para todos depois da confirmação.
+
 O botão **Chat** abre ou recolhe o painel da reunião. Use **Enter** para enviar e **Shift + Enter** para quebrar a linha. O indicador conta mensagens recebidas com o painel fechado. Cada aba guarda temporariamente suas últimas mensagens em memória. [Chat e ciclo do histórico](docs/CHAT.md)
 
 Ao perder a conexão, aguarde a tentativa automática do LiveKit. Se ela terminar sem recuperação, use **Tentar novamente** para recuperar a sessão da reunião. O microfone começa desligado nesse retorno manual. [Estados da conexão e comportamento da mídia](docs/RECONNECTION.md)
@@ -28,7 +30,7 @@ npm.cmd run infra:status
 npm.cmd run dev
 ```
 
-Abra [127.0.0.1:3000](http://127.0.0.1:3000). Para testar com dois participantes, crie uma sala e abra o convite em outro perfil ou janela privada no mesmo computador. Use fones de ouvido para evitar realimentação no teste manual. As configurações de áudio ficam na barra inferior da sala.
+Abra [127.0.0.1:3000](http://127.0.0.1:3000). Para testar com dois participantes, crie uma sala e abra o convite em outro perfil ou janela privada no mesmo computador. Use fones de ouvido para evitar realimentação no teste manual.
 
 ## Encerramento
 
