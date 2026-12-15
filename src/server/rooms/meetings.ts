@@ -111,9 +111,8 @@ class Meetings {
   }
 
   private async admit(meeting: Meeting, config: LiveKitConfig, member: Member, capacity: number) {
-    const connected = new Set((await liveKitRooms(config).participants(meeting.id)).map(({ identity }) => identity));
+    const occupied = new Set((await liveKitRooms(config).participants(meeting.id)).map(({ identity }) => identity));
     const time = now();
-    const occupied = new Set(connected);
     for (const peer of meeting.members.values()) {
       if (peer.reservedUntil > time) occupied.add(peer.identity);
     }
@@ -139,22 +138,23 @@ class Meetings {
         if (!previous) {
           this.creations.set(proof, { id, name, until: now() + retrySeconds });
         }
-        let meeting = this.rooms.get(id);
-        if (!meeting) {
-          const ended = this.ended.get(id);
-          if (ended) throw new RoomError(ended.code);
-          const room = await liveKitRooms(config).create(id);
-          meeting = { id, sid: room.sid, creatorId: "", members: new Map(), proofs: new Map(), closing: false,
-            presentation: new MeetingPresentation(id) };
-          const creator = this.member(meeting, name);
-          meeting.creatorId = creator.identity;
-          meeting.members.set(creator.identity, creator);
-          this.rooms.set(id, meeting);
+        const existing = this.rooms.get(id);
+        if (existing) {
+          const active = await this.activeMeeting(id);
+          const creator = existing.members.get(existing.creatorId);
+          if (!creator) throw new RoomError("unauthorized");
+          return this.admit(existing, active.config, creator, active.capacity);
         }
-        const active = await this.activeMeeting(id);
-        const creator = meeting.members.get(meeting.creatorId);
-        if (!creator) throw new RoomError("unauthorized");
-        return this.admit(meeting, config, creator, active.capacity);
+        const ended = this.ended.get(id);
+        if (ended) throw new RoomError(ended.code);
+        const room = await liveKitRooms(config).create(id);
+        const meeting: Meeting = { id, sid: room.sid, creatorId: "", members: new Map(), proofs: new Map(), closing: false,
+          presentation: new MeetingPresentation(id) };
+        const creator = this.member(meeting, name);
+        meeting.creatorId = creator.identity;
+        meeting.members.set(creator.identity, creator);
+        this.rooms.set(id, meeting);
+        return this.admit(meeting, config, creator, room.maxParticipants);
       });
     });
   }

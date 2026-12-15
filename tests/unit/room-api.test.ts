@@ -78,6 +78,9 @@ it("cria uma sala uma única vez por solicitação e emite um JWT restrito e um 
   expect(first.result.roomId).toMatch(/^[a-f0-9]{32}$/);
   expect(second.result).toMatchObject({ roomId: first.result.roomId, creatorId: first.result.creatorId });
   expect(rooms.size).toBe(1);
+  expect(fetchAdmin.mock.calls.map(([url]) => (url as URL).pathname.split("/").at(-1))).toEqual([
+    "CreateRoom", "ListParticipants", "ListRooms", "ListParticipants",
+  ]);
   expect(first.response.headers.get("cache-control")).toContain("no-store");
   expect(first.response.headers.get("set-cookie")).toContain("Path=/sala/" + first.result.roomId);
   expect(first.response.headers.get("set-cookie")).toContain("HttpOnly");

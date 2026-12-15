@@ -1,7 +1,7 @@
 "use client";
 
 import { Maximize, Minimize, Monitor } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { screenProfiles, type Presentation } from "@/lib/meeting-screen";
 import { readPresentationStats, type VideoMeasurement } from "@/lib/presentation-stats";
@@ -33,7 +33,7 @@ function PresentationStats({ presentation, track, video }: {
       try {
         const report = await track.getRTCStatsReport();
         if (!active) return;
-        const box = video.current?.getBoundingClientRect();
+        const box = local ? undefined : video.current?.getBoundingClientRect();
         if (box) setViewport(`${Math.round(box.width)} × ${Math.round(box.height)} px CSS · janela ${window.innerWidth} × ${window.innerHeight} · DPR ${window.devicePixelRatio}`);
         setSample(report ? readPresentationStats(report, previous, local) : undefined);
         previous = report;
@@ -178,7 +178,7 @@ function ActivePresentation({ presentation }: { presentation: Presentation }) {
   );
 }
 
-export function PresentationStage({ presentation }: { presentation?: Presentation }) {
+export const PresentationStage = memo(function PresentationStage({ presentation }: { presentation?: Presentation }) {
   if (presentation) return <ActivePresentation presentation={presentation} />;
   return (
     <section aria-label="Tela compartilhada" className="grid min-h-60 min-w-0 place-content-center justify-items-center gap-4 rounded-2xl border border-room-line bg-room-panel/40 p-5 text-center md:min-h-96">
@@ -188,4 +188,4 @@ export function PresentationStage({ presentation }: { presentation?: Presentatio
       <h2 className="text-lg font-semibold sm:text-xl">Nenhuma tela compartilhada.</h2>
     </section>
   );
-}
+});

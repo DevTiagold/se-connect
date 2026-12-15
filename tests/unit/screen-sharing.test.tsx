@@ -64,6 +64,24 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, "requestFullscreen");
 });
 
+it("mantém a referência do estado quando consultas e eventos repetem os mesmos dados", async () => {
+  const { room, request, state, status } = setup();
+  await waitFor(() => expect(state().status.phase).toBe("available"));
+  const idle = state();
+  status({ phase: "available" });
+  await request.mock.results.at(-1)?.value;
+  room.emit(RoomEvent.TrackMuted);
+  expect(state()).toBe(idle);
+
+  status({ phase: "active", presenter: { identity: "guest", name: "Apresentador de teste" } });
+  await waitFor(() => expect(state().presentation?.identity).toBe("guest"));
+  const active = state();
+  status({ phase: "active", presenter: { identity: "guest", name: "Apresentador de teste" } });
+  await request.mock.results.at(-1)?.value;
+  room.emit(RoomEvent.TrackSubscribed);
+  expect(state()).toBe(active);
+});
+
 it("publica somente o vídeo sob escolha explícita e aplica o perfil selecionado", async () => {
   const { sharing, capture, localParticipant, state, reserve } = setup();
   expect(state()).toMatchObject({ profile: "balanced", sharing: false, pending: false });
