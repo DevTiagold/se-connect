@@ -33,8 +33,7 @@ export async function connected(page: Page) {
 }
 
 // Intercept signaling only. Media continues to use actual peer connections and the LiveKit container.
-export async function controlSignaling(page: Page) {
-  const { browserUrl } = readLiveKitConfig();
+export async function controlSignaling(page: Page, browserUrl = readLiveKitConfig().browserUrl) {
   let active: WebSocketRoute | undefined;
   let pause: ReturnType<typeof Promise.withResolvers<void>> | undefined;
   let reject = false;

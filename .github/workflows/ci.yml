@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/room-management, feat/audio-communication, feat/screen-sharing, feat/exclusive-screen-sharing, feat/screen-sharing-performance, feat/realtime-chat, feat/meeting-experience-reconnection, feat/stability-performance]
+    branches: [main, feat/room-management, feat/audio-communication, feat/screen-sharing, feat/exclusive-screen-sharing, feat/screen-sharing-performance, feat/realtime-chat, feat/meeting-experience-reconnection, feat/stability-performance, feat/production-readiness]
 
 permissions:
   contents: read
@@ -77,3 +77,65 @@ jobs:
       - name: Parar o LiveKit
         if: ${{ always() && hashFiles('.env.local') != '' }}
         run: npm run infra:down
+
+  production-compose:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: compose.production.yml
+      COMPOSE_ENV_FILES: .env.production.compose
+    steps:
+      - name: Obter código
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Preparar Chromium
+        run: |
+          npm ci --no-audit
+          npx playwright install --with-deps chromium
+      - name: Validar Compose, construir e iniciar a pilha
+        run: |
+          umask 077
+          media_ip="$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([^ ]*\).*/\1/p')"
+          {
+            sed '/^LIVEKIT_API_KEY=/d; /^LIVEKIT_API_SECRET=/d; /^SE_CONNECT_SESSION_SECRET=/d; /^SE_CONNECT_LIVEKIT_ICE_IP=/d; /^MEDIA_BIND_IP=/d' .env.production.example
+            printf 'LIVEKIT_API_KEY=test_%s\n' "$(openssl rand -hex 12)"
+            printf 'LIVEKIT_API_SECRET=%s\n' "$(openssl rand -hex 32)"
+            printf 'SE_CONNECT_SESSION_SECRET=%s\n' "$(openssl rand -hex 32)"
+            printf 'SE_CONNECT_LIVEKIT_ICE_IP=%s\nMEDIA_BIND_IP=%s\n' "$media_ip" "$media_ip"
+          } > "$COMPOSE_ENV_FILES"
+          docker compose config --quiet
+          docker compose build
+          time docker compose up -d --wait --wait-timeout 120
+          docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker compose ps
+          docker compose images
+      - name: Confiar na autoridade de homologação e testar reuniões
+        run: |
+          docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/se-connect-root.crt"
+          docker compose cp caddy:/data/caddy/pki/authorities/local/intermediate.crt "$RUNNER_TEMP/se-connect-intermediate.crt"
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/se-connect-root.crt" SE_CONNECT_TEST_TLS_ISSUER="$RUNNER_TEMP/se-connect-intermediate.crt" npm run test:production
+      - name: Verificar recuperação após a parada do LiveKit
+        run: |
+          docker compose stop livekit
+          proof="$(openssl rand -hex 32)"
+          create_room() {
+            curl --silent --show-error --max-time 15 --cacert "$RUNNER_TEMP/se-connect-root.crt" \
+              --header 'Origin: https://localhost:3443' --header 'Content-Type: application/json' \
+              --data "{\"name\":\"Operação de teste\",\"proof\":\"$proof\"}" \
+              --output /dev/null --write-out '%{http_code}' https://localhost:3443/api/rooms
+          }
+          test "$(create_room)" = 503
+          docker compose up -d --wait --wait-timeout 120
+          test "$(create_room)" = 201
+      - name: Registrar estado e encerrar a pilha
+        if: ${{ always() && hashFiles('.env.production.compose') != '' }}
+        run: |
+          docker compose ps -a
+          docker stats --no-stream $(docker compose ps -q) || true
+          docker compose logs --tail 50
+          docker compose down

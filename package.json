@@ -18,6 +18,7 @@
     "test:coverage": "vitest run --coverage",
     "test:integration": "node --conditions=react-server --env-file-if-exists=.env.local node_modules/@playwright/test/cli.js test --config playwright.integration.config.ts",
     "test:e2e": "playwright test",
+    "test:production": "node --conditions=react-server node_modules/@playwright/test/cli.js test --config playwright.production.config.ts",
     "test:visual": "playwright test --config playwright.visual.config.ts",
     "infra:up": "docker compose --env-file .env.local up -d --wait livekit",
     "infra:down": "docker compose --env-file .env.local down",
