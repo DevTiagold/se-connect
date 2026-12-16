@@ -22,7 +22,11 @@ export function readLiveKitConfig(env: Readonly<Record<string, string | undefine
     secret === sessionSecret || !Number.isInteger(capacity) || capacity < 1 || capacity > 100) {
     throw new RoomError("not_configured");
   }
-  const screenSharing = env.NODE_ENV === "development" && isLoopback(browser) && isLoopback(backend);
+  const localProduction = env.NODE_ENV === "production" && env.SE_CONNECT_LOCAL_SCREEN_SHARING === "1" &&
+    env.WEB_BIND_IP === "127.0.0.1" && browser.protocol === "wss:" &&
+    (isLoopback(browser) || browser.hostname.endsWith(".localhost"));
+  const screenSharing = isLoopback(backend) &&
+    ((env.NODE_ENV === "development" && isLoopback(browser)) || localProduction);
   return { backendUrl: backend.origin, browserUrl: browser.origin, key, secret, sessionSecret, capacity, screenSharing };
 }
 

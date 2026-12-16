@@ -102,12 +102,15 @@ it("recusa a criação quando a administração falha e não entrega sessão", a
 });
 
 it.each([
-  ["development", "ws://127.0.0.1:7880", true],
-  ["development", "wss://rtc.example.test", false],
-  ["production", "wss://localhost:7880", false],
-] as const)("mantém o JWT sem permissão de tela em %s com sinalização %s", async (env, url, allowed) => {
+  ["development", "ws://127.0.0.1:7880", "0", true],
+  ["development", "wss://rtc.example.test", "0", false],
+  ["production", "wss://localhost:7880", "0", false],
+  ["production", "wss://rtc.localhost:3443", "1", true],
+] as const)("mantém o JWT sem permissão de tela em %s com sinalização %s e opção %s", async (env, url, option, allowed) => {
   vi.stubEnv("NODE_ENV", env);
   vi.stubEnv("NEXT_PUBLIC_LIVEKIT_URL", url);
+  vi.stubEnv("SE_CONNECT_LOCAL_SCREEN_SHARING", option);
+  vi.stubEnv("WEB_BIND_IP", "127.0.0.1");
   const room = await createRoom();
   expect(room.response.status).toBe(201);
   expect(room.result.screenSharing).toBe(allowed);

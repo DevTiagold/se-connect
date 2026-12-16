@@ -32,6 +32,27 @@ it("separa sinalização, administração e assinatura de sessão", () => {
     .toBe("wss://rtc.example");
 });
 
+const localProduction = {
+  ...env,
+  NODE_ENV: "production",
+  NEXT_PUBLIC_LIVEKIT_URL: "wss://rtc.localhost:3443",
+  WEB_BIND_IP: "127.0.0.1",
+  SE_CONNECT_LOCAL_SCREEN_SHARING: "1",
+};
+
+it.each([
+  [{}, true],
+  [{ SE_CONNECT_LOCAL_SCREEN_SHARING: undefined }, false],
+  [{ SE_CONNECT_LOCAL_SCREEN_SHARING: "0" }, false],
+  [{ WEB_BIND_IP: "0.0.0.0" }, false],
+  [{ WEB_BIND_IP: undefined }, false],
+  [{ NEXT_PUBLIC_LIVEKIT_URL: "wss://rtc.example.test" }, false],
+  [{ NEXT_PUBLIC_LIVEKIT_URL: "wss://rtc.localhost.example.test" }, false],
+  [{ LIVEKIT_URL: "https://rtc.internal.example.test" }, false],
+] as const)("exige habilitação explícita e rede local para tela em produção (caso %#)", (overrides, allowed) => {
+  expect(readLiveKitConfig({ ...localProduction, ...overrides }).screenSharing).toBe(allowed);
+});
+
 it.each([
   {},
   { ...env, LIVEKIT_URL: "http://other.example" },
