@@ -28,6 +28,7 @@ A API administrativa fica sem porta publicada. No host de sinalização, apenas 
 | `SE_CONNECT_LIVEKIT_ICE_IP`, `MEDIA_BIND_IP` | IPv4 anunciado pelo LiveKit e interface do host que recebe conexões de mídia. Podem ser distintos se houver NAT, com roteamento direto até o host. |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `SE_CONNECT_SESSION_SECRET` | Credenciais de execução e assinatura. O segredo de sessão pertence ao Next.js. |
 | `SE_CONNECT_ROOM_CAPACITY` | Limite por reunião, de 1 a 100. O padrão 10 é um limite de admissão. Capacidade operacional depende de ensaio de mídia e concorrência. |
+| `SE_CONNECT_LOCAL_SCREEN_SHARING` | `0` por padrão. O valor `1` habilita a apresentação experimental apenas no build de produção com binding web e administração em loopback e sinalização WSS local. |
 | `SE_CONNECT_IMAGE` | Nome e tag da imagem do Next.js. O padrão é `se-connect-app:local`. |
 
 O build usa `SE_CONNECT_STANDALONE=1` para gerar a saída empacotada e `NEXT_TELEMETRY_DISABLED=1` para desativar a telemetria do Next.js. O contexto do Docker contém o código e os manifests necessários. As variáveis de execução entram pelo Compose depois do build. [Saída standalone do Next.js](https://nextjs.org/docs/app/api-reference/config/next-config-js/output) · [Variáveis do Next.js](https://nextjs.org/docs/app/guides/environment-variables)
@@ -45,21 +46,36 @@ docker stats --no-stream $(docker compose ps -q)
 docker compose logs --tail 50
 ```
 
-Exporte apenas o certificado público da CA local do Caddy. Use `curl --cacert` para uma verificação independente e importe essa CA no perfil ou repositório de confiança usado pelo navegador de homologação. A mesma CA valida `localhost` e `rtc.localhost`. O Caddy gera essa autoridade para os nomes locais, e a configuração para VPS usará DNS e certificados públicos. [Confiança local com Docker](https://caddyserver.com/docs/running#local-https-with-docker)
+### Validar TLS no Edge ou Chrome no Windows
+
+O Edge reproduziu a falha da homologação quando uma exceção na página `localhost` permitiu acessá-la. A criação respondeu `201` e a admissão, `200`. A conexão `wss://rtc.localhost:3443/rtc/v1` falhou com `ERR_CERT_AUTHORITY_INVALID` antes do upgrade para WebSocket e da negociação ICE. Os contêineres estavam saudáveis, e a suíte anterior usava o certificado intermediário do Caddy como exceção restrita ao Chromium de teste. [Confiança local com Docker](https://caddyserver.com/docs/running#local-https-with-docker)
+
+Exporte apenas o certificado público do contêiner `caddy` do seu projeto. Valide a página e a rota de sinalização com essa CA antes de importar. A rota de sinalização deve retornar `401` quando consultada sem credencial, o que confirma que a requisição chegou ao LiveKit.
 
 ```powershell
 New-Item -ItemType Directory -Force artifacts/production | Out-Null
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt artifacts/production/root.crt
-curl.exe --cacert artifacts/production/root.crt https://localhost:3443/
-$env:NODE_EXTRA_CA_CERTS = (Resolve-Path artifacts/production/root.crt).Path
-npm.cmd run test:production
-docker compose down
-Remove-Item Env:COMPOSE_FILE,Env:COMPOSE_ENV_FILES,Env:NODE_EXTRA_CA_CERTS
+$ca = (Resolve-Path artifacts/production/root.crt).Path
+curl.exe --cacert $ca -sS -o NUL -w '%{http_code}' https://localhost:3443/
+curl.exe --cacert $ca --resolve rtc.localhost:3443:127.0.0.1 -sS -o NUL -w '%{http_code}' https://rtc.localhost:3443/rtc/validate
 ```
 
-Para executar o teste automatizado sem importar a CA no Windows, copie também `caddy:/data/caddy/pki/authorities/local/intermediate.crt` para `artifacts/production/intermediate.crt`. Defina `SE_CONNECT_TEST_TLS_ISSUER` com o caminho desse certificado antes do teste. O Chromium do teste aceita o emissor local indicado, e as requisições Node.js validam TLS pela CA em `NODE_EXTRA_CA_CERTS`.
+Para o Edge e Chrome usarem a CA da homologação, importe-a no repositório de **Autoridades de Certificação Raiz Confiáveis do usuário atual**. Isso altera a confiança dos aplicativos que consultam o repositório desse usuário. Execute a importação somente para a CA exportada da pilha que você controla. Feche e reabra o navegador após a importação.
 
-O teste automatizado usa participantes e áudio sintéticos em salas reais do LiveKit. Para homologação manual, crie uma reunião e abra o convite em outro perfil do navegador. Experimente a entrada por código, o microfone com fones, o chat, o convite, a perda de conexão, a saída individual e o encerramento pelo criador. Use `docker compose logs -f` para acompanhar os serviços e `docker compose restart` seguido de `docker compose up -d --wait` em uma janela sem reuniões válidas.
+```powershell
+certutil.exe -user -addstore Root $ca
+$thumbprint = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($ca).Thumbprint
+certutil.exe -user -store Root $thumbprint
+```
+
+1. Abra `https://localhost:3443` em um perfil de homologação. Se aparecer uma advertência, confirme a CA e reinicie o navegador.
+2. Abra `https://rtc.localhost:3443/rtc/validate` para conferir que o mesmo perfil recebe `401` sem advertência de certificado.
+3. Volte à página inicial, informe um nome de teste e clique em **Criar reunião**. Aguarde **Conectado** e use **Copiar convite**. Abra o link em outro perfil ou janela InPrivate, entre com outro nome e teste presença, chat e áudio. No painel **Network** do Edge ou Chrome, a sinalização em `/rtc` ou `/rtc/v1` deve mostrar upgrade `101`.
+4. Encerre a reunião pelo perfil do criador. Para encerrar o ambiente, execute `docker compose down`. Os volumes mantêm a CA para a próxima execução.
+
+Para rodar os testes no Windows, defina `$env:NODE_EXTRA_CA_CERTS = $ca` e execute `npm.cmd run test:production`. O CI instala a CA no perfil Chromium do runner e verifica a cadeia e o upgrade WSS. Em uma máquina em que a importação esteja vedada, o teste automatizado pode usar a chave pública do emissor como exceção exclusiva daquele Chromium. Copie `caddy:/data/caddy/pki/authorities/local/intermediate.crt` para `artifacts/production/intermediate.crt` e defina `SE_CONNECT_TEST_TLS_ISSUER` com o caminho absoluto. Esse modo de automação pressupõe uma validação separada do navegador convencional.
+
+O teste automatizado usa participantes e áudio sintéticos em salas reais do LiveKit. Para homologação manual, experimente também a entrada por código, o microfone com fones, a perda de conexão e a saída individual. Use `docker compose logs -f` para acompanhar os serviços e `docker compose restart` seguido de `docker compose up -d --wait` em uma janela sem reuniões válidas.
 
 ## Estado efêmero e reinício
 
@@ -72,6 +88,10 @@ No ensaio local com salas de teste, a sala antiga retornou `404` após reiniciar
 
 ## Compartilhamento de tela
 
-O backend habilita a apresentação somente quando `NODE_ENV=development` e os endpoints administrativo e de sinalização do LiveKit são loopback. Em produção, mesmo com HTTPS local, `screenSharing` vale `false`, a barra mostra o controle desabilitado e o JWT de ingresso permite publicar microfone e dados de chat, além de receber tracks. A implementação mantém o controle experimental de apresentação por reserva da conexão corrente, com permissão temporária aplicada no LiveKit.
+Em desenvolvimento, os endpoints administrativo e de sinalização do LiveKit continuam condicionados a loopback. Em produção, o backend habilita a apresentação somente com `SE_CONNECT_LOCAL_SCREEN_SHARING=1`, `WEB_BIND_IP=127.0.0.1`, API administrativa em loopback e sinalização WSS para um endereço loopback ou sob `.localhost`. O padrão é `0`. O JWT de ingresso permite publicar microfone e dados de chat, além de receber tracks. A reserva continua vinculada à conexão corrente, com concessão e revogação temporárias da fonte de tela no LiveKit.
+
+Para habilitar na sua instância local, defina `SE_CONNECT_LOCAL_SCREEN_SHARING=1` em `.env.production.compose` e rode `docker compose up -d --wait app`. Abra uma reunião nova. No perfil apresentador, escolha **Qualidade da tela**, clique em **Compartilhar tela** e depois em **Selecionar tela**. Selecione uma aba, janela ou monitor com conteúdo de teste. No outro perfil, verifique o recebimento, as métricas, a tela cheia, a barra de controles, o áudio e o chat. Encerre a apresentação e confirme que o outro participante pode iniciar a dele. Repita para os perfis Econômico, Equilibrado, Alta fluidez, Alta nitidez e Ultra HD. [Seletor nativo do navegador](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia)
+
+Para a suíte sintética nesse modo, defina `$env:SE_CONNECT_TEST_SCREEN_SHARING = '1'` e execute `npm.cmd run test:production`. A suíte substitui a origem capturada por um canvas e verifica o transporte real. Para voltar ao modo padrão, mude `SE_CONNECT_LOCAL_SCREEN_SHARING` para `0`, rode `docker compose up -d --wait app` e remova `SE_CONNECT_TEST_SCREEN_SHARING` do PowerShell.
 
 A habilitação futura exige aprovação do proprietário e um desenho que trate reconexão, revogação e JWT renovado no LiveKit self-hosted. As alternativas são homologar a concessão e revogação por conexão com os cenários de renovação, ou usar uma arquitetura de emissão/revogação que imponha a exclusividade no servidor ao longo de todo o ciclo da sessão. Teste também `getDisplayMedia` com HTTPS, seleção de tela em dispositivos físicos e adaptação da mídia. [Limites atuais da exclusividade](EXCLUSIVE_SCREEN_SHARING.md) · [Preparação da VPS e TURN](DEPLOYMENT.md)

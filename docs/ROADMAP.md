@@ -16,6 +16,7 @@
 | 10 | Estabilidade e desempenho | Integrada à main pelo PR #11 em `9bde096`. [Medições e capacidade observada](PERFORMANCE_AND_STABILITY.md). |
 | 10.1 | Barra fixa de controles, responsividade e tela cheia | Integrada à main pelo PR #11 em `9bde096`. |
 | 11.1 | Preparação para produção | Pilha Docker e roteiro de homologação local em `feat/production-readiness`. [Configuração](PRODUCTION_SETUP.md). |
+| 11.1.1 | Homologação em navegador convencional e tela experimental no build de produção | Procedimento TLS e opção de apresentação restrita a loopback em `feat/production-readiness`. Exclusividade integral e habilitação pública pendentes. |
 | 11.2 | Publicação em VPS própria | Pendente |
 | 12 | Homologação em ambiente real | Pendente |
 

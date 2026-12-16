@@ -4,6 +4,12 @@
 
 As Etapas 10 e 10.1 foram integradas à `main` pelo [PR #11](https://github.com/DevTiagold/se-connect/pull/11), em `9bde096`.
 
+### Etapa 11.1.1 — Homologação no navegador e tela local
+
+- Diagnóstico da falha no Edge e procedimento de confiança da CA local para HTTPS e WSS no Windows. Os testes verificam a rejeição da cadeia sem a CA e o upgrade do WebSocket quando a cadeia é confiável.
+- Opção explícita de compartilhamento experimental de tela no build de produção servido em loopback. A configuração pública mantém o recurso desabilitado por padrão e o ingresso continua limitado à publicação de microfone e dados.
+- Validação do recebimento de vídeo VP8 nos cinco perfis com fonte sintética e do fluxo simultâneo de tela, áudio Opus, chat e reconexão no Compose de produção.
+
 ### Etapa 11.1 — Preparação para produção
 
 - Imagem multi-stage do Next.js em modo standalone e Compose independente com LiveKit e Caddy.

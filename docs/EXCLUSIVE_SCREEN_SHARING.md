@@ -1,6 +1,6 @@
 # Coordenação da apresentação por sala
 
-A Etapa 07 continua experimental em desenvolvimento, com sinalização e API administrativa do LiveKit em loopback. A reunião usa a mesma conexão LiveKit para voz e tela, com coordenação efêmera em um processo Next.js.
+A apresentação continua experimental. Ela está disponível em desenvolvimento com endpoints loopback e, por habilitação explícita, na homologação Docker de produção restrita a loopback com WSS local. A reunião usa a mesma conexão LiveKit para voz e tela, com coordenação efêmera em um processo Next.js. [Habilitação local](PRODUCTION_SETUP.md#compartilhamento-de-tela)
 
 ## Autorização e concorrência
 
