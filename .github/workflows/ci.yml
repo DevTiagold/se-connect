@@ -97,6 +97,7 @@ jobs:
         run: |
           npm ci --no-audit
           npx playwright install --with-deps chromium
+          sudo apt-get install -y libnss3-tools
       - name: Validar Compose, construir e iniciar a pilha
         run: |
           umask 077
@@ -117,8 +118,12 @@ jobs:
       - name: Confiar na autoridade de homologação e testar reuniões
         run: |
           docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/se-connect-root.crt"
-          docker compose cp caddy:/data/caddy/pki/authorities/local/intermediate.crt "$RUNNER_TEMP/se-connect-intermediate.crt"
-          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/se-connect-root.crt" SE_CONNECT_TEST_TLS_ISSUER="$RUNNER_TEMP/se-connect-intermediate.crt" npm run test:production
+          for db in "$HOME/.pki/nssdb" "$HOME/.local/share/pki/nssdb"; do
+            mkdir -p "$db"
+            if [ ! -f "$db/cert9.db" ]; then certutil -N --empty-password -d "sql:$db"; fi
+            certutil -A -d "sql:$db" -n se-connect-ci -t 'C,,' -i "$RUNNER_TEMP/se-connect-root.crt"
+          done
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/se-connect-root.crt" npm run test:production
       - name: Verificar recuperação após a parada do LiveKit
         run: |
           docker compose stop livekit
@@ -132,6 +137,10 @@ jobs:
           test "$(create_room)" = 503
           docker compose up -d --wait --wait-timeout 120
           test "$(create_room)" = 201
+      - name: Homologar os cinco perfis de tela no build de produção
+        run: |
+          SE_CONNECT_LOCAL_SCREEN_SHARING=1 docker compose up -d --wait --wait-timeout 120 app
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/se-connect-root.crt" SE_CONNECT_TEST_SCREEN_SHARING=1 npm run test:production
       - name: Registrar estado e encerrar a pilha
         if: ${{ always() && hashFiles('.env.production.compose') != '' }}
         run: |

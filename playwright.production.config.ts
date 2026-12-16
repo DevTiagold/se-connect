@@ -12,6 +12,7 @@ if (testIssuer) {
 
 export default defineConfig({
   testDir: "./tests/production",
+  testMatch: process.env.SE_CONNECT_TEST_SCREEN_SHARING === "1" ? "screen-sharing.spec.ts" : "stack.spec.ts",
   forbidOnly: Boolean(process.env.CI),
   workers: 1,
   timeout: 90_000,

@@ -1,8 +1,23 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { get } from "node:https";
+import { rootCertificates } from "node:tls";
 import { connected, connection, controlSignaling, create, invite, join, participants } from "../integration/meeting-browser";
 
 const signalURL = process.env.SE_CONNECT_TEST_SIGNAL_URL ?? "https://rtc.localhost:3443";
 const microphone = (page: Page) => page.getByRole("button", { name: "Microfone", exact: true });
+
+function checkHttps(url: URL, ca: string[] | Buffer): Promise<number | undefined> {
+  return new Promise((resolve, reject) => {
+    // Keep the service hostname for TLS and HTTP while connecting directly to the local ingress.
+    const request = get(url, { ca, hostname: "127.0.0.1", servername: url.hostname, headers: { Host: url.host } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    });
+    request.on("error", reject);
+    request.setTimeout(5_000, () => request.destroy(new Error("Tempo limite da verificação TLS")));
+  });
+}
 
 declare global {
   interface Window {
@@ -23,10 +38,30 @@ test("serve HTTPS e os assets do Next, exclui prévias e encaminha só a sinaliz
   expect(await page.evaluate(async () => (await fetch("/twirp/livekit.RoomService/ListRooms", { method: "POST" })).status)).toBe(404);
 });
 
+test("HTTPS da aplicação e WSS de sinalização exigem a mesma CA local", async ({ baseURL }) => {
+  const caFile = process.env.NODE_EXTRA_CA_CERTS;
+  expect(caFile, "Informe o certificado público da CA local em NODE_EXTRA_CA_CERTS").toBeTruthy();
+  const ca = readFileSync(caFile!);
+  for (const [url, status] of [[new URL("/", baseURL), 200], [new URL("/rtc/validate", signalURL), 401]] as const) {
+    await expect(checkHttps(url, [...rootCertificates])).rejects.toMatchObject({ code: expect.stringMatching(/CERT|ISSUER/) });
+    await expect(checkHttps(url, ca)).resolves.toBe(status);
+  }
+});
+
 test("opera reuniões reais com o build de produção e áudio sintético", async ({ browser, baseURL }) => {
   const contexts = await Promise.all(Array.from({ length: 3 }, () => browser.newContext({ baseURL, permissions: ["microphone"] })));
   try {
     const [host, guest, other] = await Promise.all(contexts.map((context) => context.newPage()));
+    const network = await host.context().newCDPSession(host);
+    await network.send("Network.enable");
+    const upgraded = new Set<string>();
+    const signalRequests = new Set<string>();
+    network.on("Network.webSocketCreated", ({ requestId, url }) => {
+      if (new URL(url).origin === signalURL.replace(/^https:/, "wss:")) signalRequests.add(requestId);
+    });
+    network.on("Network.webSocketHandshakeResponseReceived", ({ requestId, response }) => {
+      if (response.status === 101 && signalRequests.has(requestId)) upgraded.add(requestId);
+    });
     const signaling = await controlSignaling(guest, signalURL.replace(/^https:/, "wss:"));
     await guest.addInitScript(() => {
       const NativePeer = window.RTCPeerConnection;
@@ -43,6 +78,7 @@ test("opera reuniões reais com o build de produção e áudio sintético", asyn
     const rooms = new Set<string>();
     const admission = host.waitForResponse((entry) => new URL(entry.url()).pathname === "/api/rooms");
     const room = await create(host, rooms, "Criador de teste");
+    expect(upgraded.size).toBeGreaterThan(0);
     expect(await (await admission).headerValue("set-cookie")).toMatch(/;\s*Secure\b/i);
     const screenStatus = await host.evaluate(async () => {
       const response = await fetch(`${location.pathname}/api`, {
