@@ -17,6 +17,10 @@ O Next.js usa App Router, React e TypeScript estrito. Tailwind CSS, Geist e Luci
 
 A infraestrutura fixa LiveKit Server **1.13.11**. O `livekit-server-sdk` **2.20.1** fornece a API Twirp e assinatura de JWT. O `livekit-client` **2.26.2** conecta navegadores e fornece os eventos de sala, com a interface própria. O lockfile fixa a resolução das dependências. Referências oficiais do [servidor](https://github.com/livekit/livekit/releases/tag/v1.13.11), [SDK de servidor](https://www.npmjs.com/package/livekit-server-sdk/v/2.20.1) e [SDK de navegador](https://www.npmjs.com/package/livekit-client/v/2.26.2).
 
+## Topologia Docker de produção
+
+O Caddy termina TLS e encaminha HTTPS ao Next.js e WebSocket ao LiveKit. Os três contêineres usam o namespace de rede do Caddy na bridge do projeto. O proxy alcança Next.js e LiveKit por loopback, e a API administrativa em `127.0.0.1:7880` fica sem publicação no host. O navegador envia ICE/UDP e ICE/TCP às portas do LiveKit publicadas nesse namespace. [Configuração e execução](PRODUCTION_SETUP.md)
+
 ## Coordenação temporária
 
 O LiveKit mantém salas e conexões em memória. Um coordenador no processo Node.js é compartilhado pelos handlers da aplicação via `globalThis`. As operações sobre a mesma sala são serializadas. A capacidade considera participantes já conectados e credenciais pendentes com janela curta, e o LiveKit aplica o limite na conexão. O backend verifica o SID LiveKit correspondente antes de emitir credenciais. A autorização do criador vem do registro de criação no backend.

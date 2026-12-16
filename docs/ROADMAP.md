@@ -13,9 +13,10 @@
 | 07.1 | Resolução e fluidez da transmissão | Integrada à main pelo PR #7 em `5e26a92` e homologada manualmente. A adaptação sob congestionamento severo segue em investigação. [Desempenho e homologação](STREAMING_PERFORMANCE.md). |
 | 08 | Chat temporário em tempo real | Integrada à main pelo PR #9 em `202f5e0`. O PR #8 foi encerrado sem merge. [Chat da reunião](CHAT.md). |
 | 09 | Experiência do usuário e reconexão | Integrada à main pelo PR #10 em `1420df5`. Homologação em dispositivos e redes físicas pendente. [Reconexão](RECONNECTION.md). |
-| 10 | Estabilidade e desempenho | Publicada em `feat/stability-performance`. Integração à main pendente, junto com a Etapa 10.1. [Medições, capacidade observada e homologação](PERFORMANCE_AND_STABILITY.md). |
-| 10.1 | Barra fixa de controles, responsividade e tela cheia | Desenvolvida em `feat/stability-performance`, sobre a Etapa 10. Integração após revisão conjunta. |
-| 11 | Hospedagem própria em VPS com Docker | Pendente |
+| 10 | Estabilidade e desempenho | Integrada à main pelo PR #11 em `9bde096`. [Medições e capacidade observada](PERFORMANCE_AND_STABILITY.md). |
+| 10.1 | Barra fixa de controles, responsividade e tela cheia | Integrada à main pelo PR #11 em `9bde096`. |
+| 11.1 | Preparação para produção | Pilha Docker e roteiro de homologação local em `feat/production-readiness`. [Configuração](PRODUCTION_SETUP.md). |
+| 11.2 | Publicação em VPS própria | Pendente |
 | 12 | Homologação em ambiente real | Pendente |
 
 Cada etapa passa por revisão humana antes do início da seguinte.

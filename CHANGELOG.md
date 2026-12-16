@@ -2,7 +2,13 @@
 
 ## Não lançado
 
-As Etapas 10 e 10.1 estão na branch `feat/stability-performance`, aguardando integração conjunta à `main`.
+As Etapas 10 e 10.1 foram integradas à `main` pelo [PR #11](https://github.com/DevTiagold/se-connect/pull/11), em `9bde096`.
+
+### Etapa 11.1 — Preparação para produção
+
+- Imagem multi-stage do Next.js em modo standalone e Compose independente com LiveKit e Caddy.
+- Homologação local com HTTPS, WSS, ICE/UDP e ICE/TCP em portas próprias, com a API administrativa no loopback compartilhado pelos serviços.
+- Testes de navegador da pilha de produção, com LiveKit real e áudio sintético, e documentação para operação e futura implantação em VPS.
 
 ### Etapa 10.1 — Barra fixa de controles da reunião
 

@@ -49,6 +49,10 @@ npm.cmd run infra:logs
 
 As prévias [de pré-entrada](http://127.0.0.1:3000/preview/pre-entry) e [de reunião](http://127.0.0.1:3000/preview/meeting) mostram a interface aprovada. A lista de exemplo na segunda prévia contém dados fictícios. A [prova de conceito](http://127.0.0.1:3000/preview/livekit) requer uma sessão de teste assinada, provisionada pela suíte de integração. As rotas de prévia são excluídas do build de produção.
 
+## Homologação local do build de produção
+
+A pilha Docker com Next.js, LiveKit e Caddy oferece HTTPS e WSS locais em portas próprias. Siga o [guia de configuração](docs/PRODUCTION_SETUP.md) para preparar as variáveis, iniciar os serviços e acessar `https://localhost:3443`. O compartilhamento de tela continua experimental no desenvolvimento local.
+
 ## Testes
 
 | Comando | Verificação |
@@ -58,6 +62,7 @@ As prévias [de pré-entrada](http://127.0.0.1:3000/preview/pre-entry) e [de reu
 | `npm.cmd run build` | Build de produção. |
 | `npx.cmd playwright install chromium` | Chromium para os testes de navegador. |
 | `npm.cmd run test:e2e` | Página inicial, validações públicas, comunicação indisponível e exclusão de prévias, com o build na porta 3100. |
+| `npm.cmd run test:production` | Testa a pilha Docker já iniciada, com salas reais, áudio sintético e TLS local. |
 | `npm.cmd run test:visual` | Layouts em seis larguras e capturas em `artifacts/visual/`, com Next.js na porta 3101. |
 | `npm.cmd run test:integration` | Salas reais, chat de ponta a ponta, sinais sintéticos de voz e tela, estatísticas RTP e ciclo de vida em Chromium. Usa LiveKit real em 7880 e Next.js em 3102. |
 | `npm.cmd audit` | Auditoria das dependências npm. |
