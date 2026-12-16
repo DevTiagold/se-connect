@@ -10,5 +10,5 @@ export default function configure(phase: string): NextConfig {
     };
   }
 
-  return {};
+  return process.env.SE_CONNECT_STANDALONE === "1" ? { output: "standalone" } : {};
 }

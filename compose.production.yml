@@ -1,0 +1,66 @@
+name: se-connect-production
+
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: ["--config", "/etc/livekit/production.yaml", "--node-ip", "${SE_CONNECT_LIVEKIT_ICE_IP:?Defina o IPv4 anunciado para mídia}"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?Defina LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?Defina LIVEKIT_API_SECRET}"
+    volumes:
+      - ./infra/livekit.production.yaml:/etc/livekit/production.yaml:ro
+    network_mode: service:caddy
+    depends_on:
+      caddy:
+        condition: service_healthy
+        restart: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7880/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    image: "${SE_CONNECT_IMAGE:-se-connect-app:local}"
+    build: .
+    init: true
+    network_mode: service:caddy
+    environment:
+      LIVEKIT_URL: http://127.0.0.1:7880
+      NEXT_PUBLIC_LIVEKIT_URL: "wss://${LIVEKIT_SITE:?Defina o host público de sinalização}"
+      LIVEKIT_API_KEY: "${LIVEKIT_API_KEY:?Defina LIVEKIT_API_KEY}"
+      LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET:?Defina LIVEKIT_API_SECRET}"
+      SE_CONNECT_SESSION_SECRET: "${SE_CONNECT_SESSION_SECRET:?Defina SE_CONNECT_SESSION_SECRET}"
+      SE_CONNECT_ROOM_CAPACITY: "${SE_CONNECT_ROOM_CAPACITY:-10}"
+    depends_on:
+      caddy:
+        condition: service_healthy
+        restart: true
+      livekit:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    environment:
+      APP_SITE: "${APP_SITE:?Defina o host público da aplicação}"
+      LIVEKIT_SITE: "${LIVEKIT_SITE:?Defina o host público de sinalização}"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "${WEB_BIND_IP:-127.0.0.1}:${HTTP_PORT:-3080}:80/tcp"
+      - "${WEB_BIND_IP:-127.0.0.1}:${HTTPS_PORT:-3443}:${HTTPS_PORT:-3443}/tcp"
+      - "${MEDIA_BIND_IP:?Defina a interface de mídia}:17881:17881/tcp"
+      - "${MEDIA_BIND_IP:?Defina a interface de mídia}:17882:17882/udp"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2016/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  caddy_data:
+  caddy_config:

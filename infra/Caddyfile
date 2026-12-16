@@ -1,0 +1,22 @@
+{
+	skip_install_trust
+}
+
+http://127.0.0.1:2016 {
+	bind 127.0.0.1
+	respond 200
+}
+
+{$APP_SITE} {
+	reverse_proxy 127.0.0.1:3000
+}
+
+{$LIVEKIT_SITE} {
+	@signal path /rtc /rtc/validate /rtc/v1 /rtc/v1/validate
+	handle @signal {
+		reverse_proxy 127.0.0.1:7880
+	}
+	handle {
+		respond 404
+	}
+}

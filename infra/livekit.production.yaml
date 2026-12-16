@@ -1,0 +1,13 @@
+port: 7880
+rtc:
+  tcp_port: 17881
+  udp_port: 17882
+  use_external_ip: false
+room:
+  auto_create: false
+  empty_timeout: 300
+  departure_timeout: 20
+turn:
+  enabled: false
+logging:
+  level: info
